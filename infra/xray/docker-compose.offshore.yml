@@ -1,0 +1,50 @@
+# ---------------------------------------------------------------------------
+# Offshore gateway — this compose file is deployed ONLY on the small VPS
+# outside Iran. It exposes a WSS endpoint on port 443 which the Iran server
+# uses as its egress for YouTube-only traffic.
+#
+# Bring up:
+#   docker compose -f docker-compose.offshore.yml up -d
+#
+# Prereqs on the offshore VPS:
+#   - Ubuntu 24.04, docker + docker compose plugin installed
+#   - A DNS record (e.g. gate.your-domain.com) pointing at this VPS's IP
+#     with proxy OFF (Cloudflare grey cloud). Caddy needs direct :443 for the
+#     ACME HTTP-01 challenge.
+#   - UFW: allow 22 (SSH) from your IPs only, allow 80/443 from anywhere.
+#
+# Files this expects next to it:
+#   ./server-offshore.json        (Xray server config; UUID + WS path filled)
+#   ./Caddyfile                   (generated on first boot; see DEPLOY.md)
+# ---------------------------------------------------------------------------
+services:
+  xray:
+    image: teddysun/xray:latest
+    container_name: tandem-gateway-xray
+    restart: unless-stopped
+    volumes:
+      - ./server-offshore.json:/etc/xray/config.json:ro
+    network_mode: "service:caddy"
+    depends_on:
+      - caddy
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: tandem-gateway-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      - GATEWAY_DOMAIN=${GATEWAY_DOMAIN}
+      - GATEWAY_WS_PATH=${GATEWAY_WS_PATH}
+    cap_add:
+      - NET_BIND_SERVICE
+
+volumes:
+  caddy_data:
+  caddy_config:

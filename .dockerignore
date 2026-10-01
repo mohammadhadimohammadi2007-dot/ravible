@@ -1,0 +1,43 @@
+.git
+.gitignore
+Dockerfile
+.dockerignore
+node_modules
+.next
+.turbo
+
+# Secrets — never bake an env file into an image layer. `.env*` catches
+# .env, .env.local, .env.production and anything else added later; the
+# example file is excluded from the exclusion so builds can still read it.
+.env*
+!.env.example
+cookies.txt
+*.cookies
+*.pem
+*.key
+*.p12
+*.pfx
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+.DS_Store
+scratch
+tsconfig.tsbuildinfo
+1785304752*.js
+README.md
+DEPLOY.md
+docker-compose*.yml
+infra/nginx
+
+# Local caches must not enter the build context — the audio cache alone can
+# be tens of gigabytes.
+cache
+tmp
+.cache
+data
+audio-cache
+tandem-tracks
+*.m4a
+*.part

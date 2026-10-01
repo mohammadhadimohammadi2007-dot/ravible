@@ -1,0 +1,528 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Design tokens
+   ─────────────────────────────────────────────────────────────────────
+   Every visual value the app uses comes from here. Component classes
+   below and Tailwind's `theme.extend` in tailwind.config.ts read the
+   same CSS variables, so tweaking a token propagates to every surface
+   without a per-component sweep.
+
+   The palette is dark-first — a future light theme swap only needs to
+   redefine the same variables under `[data-theme="light"]`. Colors are
+   hex where they're solid brand marks (iris/blush/pearl) and rgba where
+   they overlay another surface (borders, hover states, hairlines).
+   ═════════════════════════════════════════════════════════════════════ */
+
+@layer base {
+  :root {
+    color-scheme: dark;
+
+    /* ── Surfaces ─────────────────────────────────────────────────── */
+    /* Base page background + progressively lighter cards. `-hover` and
+       `-active` are the overlay tints painted on top of any surface to
+       communicate interactive state. */
+    --surface-0: #07060D;
+    --surface-1: #0A0910;
+    --surface-2: #0F0D1B;
+    --surface-3: #171529;
+    --surface-hover: rgba(255, 255, 255, 0.04);
+    --surface-active: rgba(255, 255, 255, 0.07);
+    --surface-selected: rgba(255, 255, 255, 0.08);
+
+    /* ── Borders (hairlines) ──────────────────────────────────────── */
+    --border-subtle: rgba(255, 255, 255, 0.06);
+    --border-default: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.14);
+
+    /* ── Text ──────────────────────────────────────────────────────── */
+    /* Semantic roles — pick by intent, not by numeric weight.
+       Contrast targets against --surface-0 (#07060D):
+         strong    ~19:1   headings / primary content
+         default   ~18:1   body
+         secondary ~14:1   subtitles
+         muted     ~9:1    metadata still meant to be read
+         subtle    ~5.2:1  captions (passes WCAG AA at 14 px+)
+         faint     ~3.5:1  DECORATIVE ONLY — separator dots, dividers, disabled
+       `subtle` was 8B85A8 (~4.0:1) which fails AA for anything under 18 px;
+       nudged up to 9A94BA so caption/tabular data stays readable. */
+    --text-strong: #F5F3FF;
+    --text-default: #EDE9FE;
+    --text-secondary: #D9D3F5;
+    --text-muted: #B8B0DC;
+    --text-subtle: #9A94BA;
+    --text-faint: #615E7A;
+
+    /* ── Accent (iris) ─────────────────────────────────────────────── */
+    --accent-soft: rgba(124, 92, 255, 0.12);
+    --accent-border: rgba(124, 92, 255, 0.30);
+    --accent-default: #7C5CFF;
+    --accent-hover: #9C86FF;
+    --accent-strong: #6544E8;
+    --accent-fg: #F5F3FF;
+
+    /* ── Signal colors ─────────────────────────────────────────────── */
+    --danger-soft: rgba(236, 72, 153, 0.12);
+    --danger-border: rgba(236, 72, 153, 0.30);
+    --danger: #F472B6;
+    --warn-soft: rgba(245, 158, 11, 0.12);
+    --warn-border: rgba(245, 158, 11, 0.30);
+    --warn: #FBBF24;
+    --ok-soft: rgba(74, 222, 128, 0.12);
+    --ok-border: rgba(74, 222, 128, 0.30);
+    --ok: #4ADE80;
+
+    /* ── Radii ─────────────────────────────────────────────────────── */
+    /* Only five values across the whole app. `pill` is round-cap for
+       chips / avatars / dots. */
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 24px;
+    --radius-pill: 9999px;
+
+    /* ── Elevation ─────────────────────────────────────────────────── */
+    /* Composited: hairline highlight on top + soft ambient below.
+       `accent` is reserved for the primary CTA and the room's play button. */
+    --shadow-sm:
+      0 1px 0 0 rgba(255, 255, 255, 0.04) inset,
+      0 4px 12px -6px rgba(0, 0, 0, 0.5);
+    --shadow-md:
+      0 1px 0 0 rgba(255, 255, 255, 0.05) inset,
+      0 12px 24px -12px rgba(0, 0, 0, 0.6);
+    --shadow-lg:
+      0 1px 0 0 rgba(255, 255, 255, 0.06) inset,
+      0 30px 60px -30px rgba(10, 9, 16, 0.8);
+    --shadow-accent: 0 20px 60px -20px rgba(124, 92, 255, 0.5);
+
+    /* ── Motion ────────────────────────────────────────────────────── */
+    /* Material-inspired duration/easing pairs. Anything shorter than
+       120ms reads as instant; longer than 300ms reads as sluggish for
+       hover feedback. `emphasized` is for entrance animations. */
+    --duration-fast: 120ms;
+    --duration-base: 180ms;
+    --duration-slow: 260ms;
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
+    --ease-out: cubic-bezier(0, 0, 0.2, 1);
+
+    /* ── Focus ring ────────────────────────────────────────────────── */
+    /* Two-layer ring: inner "cutout" matches the surface, outer is the
+       accent. Ensures visibility on any background without depending on
+       the element's own border. */
+    --focus-ring:
+      0 0 0 2px var(--surface-0),
+      0 0 0 4px var(--accent-default);
+
+    /* Font variables are provided by next/font in app/layout.tsx
+       (--font-sans, --font-display, --font-mono). */
+  }
+
+  /* ── Reset-y base ──────────────────────────────────────────────────── */
+  html,
+  body {
+    background: var(--surface-0);
+    color: var(--text-default);
+    min-height: 100%;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Ambient body glow — subtle, fixed to viewport so it stays under any
+     scrolling page content. Values pulled directly from the accent so a
+     future palette swap carries through here too. */
+  body {
+    background:
+      radial-gradient(1200px 700px at 12% -10%, rgba(124, 92, 255, 0.10), transparent 60%),
+      radial-gradient(900px 600px at 100% 0%, rgba(236, 72, 153, 0.07), transparent 60%),
+      radial-gradient(1200px 800px at 50% 120%, rgba(94, 234, 212, 0.05), transparent 60%),
+      var(--surface-0);
+    background-attachment: fixed;
+  }
+
+  /* Chrome/Safari autofill fix — see previous globals.css history. */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  input:-webkit-autofill:active,
+  textarea:-webkit-autofill,
+  select:-webkit-autofill {
+    -webkit-text-fill-color: var(--text-default);
+    -webkit-box-shadow: 0 0 0 1000px transparent inset;
+    box-shadow: 0 0 0 1000px transparent inset;
+    caret-color: var(--text-default);
+    transition: background-color 9999s ease-in-out 0s, color 9999s ease-in-out 0s;
+  }
+
+  ::selection {
+    background: rgba(124, 92, 255, 0.35);
+    color: var(--text-strong);
+  }
+
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-pill);
+  }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.12); }
+
+  /* ── Focus visibility — required for keyboard users ─────────────────
+     Standardise a two-layer ring driven by --focus-ring on interactive
+     controls (links, buttons, tabbable elements). Form controls are
+     excluded: every input / textarea / select in the app already carries
+     a contextual focus style (a purple border tint via `focus:border-*`
+     or `focus-within:ring-*`), and stacking the global iris outline on
+     top produced a heavy double-frame around search boxes and chat
+     inputs. Keeping the per-component style keeps focus in-context and
+     visually calmer. */
+  :where(a, button, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+    border-radius: inherit;
+  }
+  /* Never let a form control fall through with no visible focus at all.
+     If the wrapping component didn't define one, the browser's native
+     outline is a fine fallback — thin and colour-safe on dark surfaces. */
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 1px solid var(--accent-default);
+    outline-offset: 1px;
+  }
+  /* Wrappers that use `focus-within` on the label suppress the native
+     outline on the inner input — otherwise both would compete. */
+  label:focus-within input,
+  label:focus-within textarea,
+  label:focus-within select,
+  .glass:focus-within input,
+  .glass-strong:focus-within input,
+  .card:focus-within input,
+  .card-elevated:focus-within input,
+  [class*="focus-within"] input,
+  [class*="focus-within"] textarea,
+  [class*="focus-within"] select {
+    outline: none;
+  }
+
+  /* ── Reduced motion — respected globally ──────────────────────────
+     Users who ask their OS for less motion get instantaneous transitions
+     and stripped-back animations. Radix + framer-motion both look for
+     the same media query internally, but any hand-rolled animation
+     needs to be caught here or it will keep moving. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Component vocabulary
+   ─────────────────────────────────────────────────────────────────────
+   Every reusable surface / control class lives here so a designer can
+   scan one file and see what the app is made of.
+
+   Naming: nouns describe what the element IS (`.card`, `.chip`, `.btn`),
+   modifiers describe intent (`.btn-primary`, `.card-elevated`). Legacy
+   `.glass` / `.glass-strong` names are kept as aliases while the code
+   migrates — new code should reach for `.card` / `.card-elevated`.
+   ═════════════════════════════════════════════════════════════════════ */
+
+@layer components {
+  /* ── Cards ────────────────────────────────────────────────────────
+     Two elevation levels. Both are solid ink (opaque) — the earlier
+     "glass" effect used backdrop-filter which fringed on Windows /
+     Chromium. The composited highlight comes from the top-side gradient
+     alone. Aliases `.glass` / `.glass-strong` map to the same styles so
+     existing pages keep working. */
+  .card,
+  .glass {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.012) 100%),
+      var(--surface-1);
+    border: 1px solid var(--border-subtle);
+  }
+  .card-elevated,
+  .glass-strong {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%),
+      var(--surface-1);
+    border: 1px solid var(--border-default);
+  }
+
+  .hairline { border: 1px solid var(--border-subtle); }
+
+  .ring-iris {
+    box-shadow:
+      0 0 0 1px rgba(124, 92, 255, 0.5),
+      0 20px 40px -20px rgba(124, 92, 255, 0.6);
+  }
+
+  /* ── Buttons ──────────────────────────────────────────────────────
+     Base `.btn` is the shape + rhythm. Variants apply the paint. Radius
+     is `--radius-md` (12 px) so button + card corners rhyme. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    border-radius: var(--radius-md);
+    padding: 0.6rem 1rem;
+    transition:
+      background var(--duration-fast) var(--ease-standard),
+      border-color var(--duration-fast) var(--ease-standard),
+      color var(--duration-fast) var(--ease-standard);
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .btn-primary {
+    background: linear-gradient(180deg, #8A6DFF 0%, #6544E8 100%);
+    color: var(--accent-fg);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 10px 24px -10px rgba(124, 92, 255, 0.7);
+  }
+  .btn-primary:hover {
+    background: linear-gradient(180deg, #9B82FF 0%, #7351F0 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.25),
+      0 16px 30px -10px rgba(124, 92, 255, 0.75);
+  }
+  .btn-ghost {
+    background: var(--surface-hover);
+    color: var(--text-default);
+    border: 1px solid var(--border-default);
+  }
+  .btn-ghost:hover {
+    background: var(--surface-active);
+    border-color: var(--border-strong);
+  }
+
+  /* ── Chips (small status/label pills) ─────────────────────────── */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem 0.6rem;
+    border-radius: var(--radius-pill);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    color: var(--text-secondary);
+    background: var(--surface-hover);
+    border: 1px solid var(--border-subtle);
+  }
+  .chip-live {
+    color: #E9FFE3;
+    background: var(--ok-soft);
+    border-color: var(--ok-border);
+  }
+  .chip-iris {
+    color: var(--text-default);
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+  }
+  .chip-warn {
+    color: #FEF3C7;
+    background: var(--warn-soft);
+    border-color: var(--warn-border);
+  }
+
+  .divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border-default), transparent);
+  }
+
+  .kbd {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-default);
+    color: var(--text-muted);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Utilities — one-off helpers Tailwind's utility set doesn't cover
+   ═════════════════════════════════════════════════════════════════════ */
+
+@layer utilities {
+  .mesh-glow {
+    background:
+      radial-gradient(600px 400px at 30% 20%, rgba(124, 92, 255, 0.4), transparent 60%),
+      radial-gradient(500px 300px at 70% 40%, rgba(236, 72, 153, 0.25), transparent 60%),
+      radial-gradient(500px 500px at 50% 100%, rgba(94, 234, 212, 0.12), transparent 60%);
+  }
+
+  .grain {
+    background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.35 0'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.5'/></svg>");
+    background-size: 240px 240px;
+    mix-blend-mode: overlay;
+    opacity: 0.06;
+  }
+
+  .text-balance { text-wrap: balance; }
+  .text-pretty { text-wrap: pretty; }
+
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { scrollbar-width: none; }
+
+  /* ── Reveal-on-hover, keyed to the input device (NOT viewport width) ──
+     Hover-reveal controls (a play glyph on a cover, a quick-action button)
+     used to be gated on `sm:group-hover:` — a width breakpoint standing in
+     for "there's a mouse here". That misfires on the exact devices this app
+     now has to serve: a touchscreen laptop reports a wide viewport, gets the
+     hover styles, but cannot hover — so the control stayed at opacity 0 and
+     was unreachable. Key the reveal to the pointer instead.
+
+     Default state is VISIBLE. Only where the device genuinely has a fine,
+     hovering pointer do we hide-until-hover. Set `--reveal-off` on the
+     element for an optional enter transform (e.g. scale(.9) / translateY). */
+  .reveal { opacity: 1; transform: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .reveal {
+      opacity: 0;
+      transform: var(--reveal-off, none);
+      transition: opacity var(--duration-base) var(--ease-standard),
+                  transform var(--duration-base) var(--ease-standard);
+    }
+    .group:hover .reveal,
+    .group:focus-within .reveal,
+    .reveal:focus-visible { opacity: 1; transform: none; }
+  }
+
+  /* Desktop-app chrome shouldn't select like document text. Inert in a
+     browser tab; it matters the moment this runs inside an Electron shell,
+     where dragging the cursor across the sidebar or transport bar used to
+     highlight labels the way a webpage would. Applied to the nav rails and
+     the player — never to actual content. */
+  .app-chrome { -webkit-user-select: none; user-select: none; }
+
+  /* Safe-area utilities — iPhone home indicator, Android nav gestures.
+     Apply to fixed-bottom bars, sheets, and any surface within reach of
+     the OS gesture area. */
+  .pb-safe { padding-bottom: max(1rem, env(safe-area-inset-bottom, 1rem)); }
+  .pt-safe { padding-top: max(0.75rem, env(safe-area-inset-top, 0.75rem)); }
+  .pl-safe { padding-left: max(1rem, env(safe-area-inset-left, 1rem)); }
+  .pr-safe { padding-right: max(1rem, env(safe-area-inset-right, 1rem)); }
+  .bottom-safe { bottom: max(0.75rem, env(safe-area-inset-bottom, 0.75rem)); }
+
+  /* Accessibility helper — visible-only-to-screen-readers. Applied to
+     "Skip to content" links and any text that adds semantic value but
+     shouldn't render visually. */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .not-sr-only:focus,
+  .sr-only-focusable:focus {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: initial;
+    margin: initial;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+}
+
+/* Progress bar gradient fill — no glow, otherwise a purple halo bleeds out
+   of the mini-player's 2px top strip and reads as a hover flicker. */
+.progress-fill {
+  background: linear-gradient(90deg, var(--accent-default) 0%, var(--danger) 100%);
+}
+
+/* Equalizer bars */
+.eq-bar {
+  width: 3px;
+  height: 100%;
+  background: linear-gradient(180deg, #B7A6FF, var(--accent-default));
+  border-radius: 2px;
+  transform-origin: bottom;
+  animation: wave 1.2s ease-in-out infinite;
+}
+.eq-bar:nth-child(2) { animation-delay: 0.15s; }
+.eq-bar:nth-child(3) { animation-delay: 0.3s; }
+.eq-bar:nth-child(4) { animation-delay: 0.45s; }
+.eq-bar:nth-child(5) { animation-delay: 0.6s; }
+
+/* Legal pages (/privacy, /terms).
+   Kept as one small block instead of Tailwind's typography plugin — the
+   plugin drags in a large preset, and legal copy only needs headings,
+   paragraphs, and a lightly-styled bulleted list. */
+.legal-prose h2 {
+  font-family: var(--font-display, var(--font-sans));
+  font-weight: 600;
+  color: var(--text-primary, #f0eeff);
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  margin-top: 40px;
+  margin-bottom: 12px;
+}
+.legal-prose h3 {
+  font-weight: 600;
+  color: var(--text-primary, #f0eeff);
+  font-size: 15.5px;
+  margin-top: 22px;
+  margin-bottom: 6px;
+}
+.legal-prose p { margin-block: 0; }
+.legal-prose ul {
+  list-style: none;
+  padding-inline-start: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.legal-prose li {
+  position: relative;
+  padding-inline-start: 18px;
+}
+.legal-prose li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 4px;
+  top: 12px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in oklab, #A594FF 60%, transparent);
+}
+.legal-prose a {
+  color: #B7A6FF;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.legal-prose a:hover { color: #f0eeff; }
+.legal-prose strong { color: var(--text-primary, #f0eeff); font-weight: 600; }
+.legal-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255,255,255,0.06);
+  color: #E7E1FF;
+}

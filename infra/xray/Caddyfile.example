@@ -1,0 +1,25 @@
+# Caddy config for the offshore gateway.
+#
+# Caddy auto-provisions and renews a Let's Encrypt cert for GATEWAY_DOMAIN,
+# then reverse-proxies the WebSocket path to the Xray container. Anything else
+# on the domain returns a bland 200 so the domain looks like a normal site to
+# any scanner that stumbles on it.
+#
+# Copy this to `Caddyfile` and substitute the placeholders.
+
+{$GATEWAY_DOMAIN} {
+    encode gzip
+
+    # The exact WS path Xray listens on. Any other request path falls through
+    # to the catch-all handler below and gets a generic response.
+    handle /{$GATEWAY_WS_PATH} {
+        reverse_proxy 127.0.0.1:10000
+    }
+
+    # Decoy: root and unknown paths return a boring 200 so the domain doesn't
+    # scream "proxy". Change the body to something plausible (a landing page,
+    # a "coming soon", etc.) if you want.
+    handle {
+        respond "OK" 200
+    }
+}
