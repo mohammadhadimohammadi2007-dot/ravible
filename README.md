@@ -2,29 +2,76 @@
 
 Same room. Same song. Same second.
 
-Ravible is a social listening app. Public rooms, live chat, a shared queue, and playback that stays in sync down to the second. This repo is a Next.js 15 app with a self-contained backend: PostgreSQL, Redis, Socket.IO, and a Lavalink audio node with a browser bridge.
+Ravible is a full social music platform, not a toy player: real YouTube-backed
+playback with sub-2-second cold start, synced listening rooms, DMs with rich
+messages, a radio mode, podcasts, curated vibes/collections, playlist import,
+recommendations, and a Telegram companion bot — all behind one Next.js app
+with its own Postgres/Redis/Socket.IO backend. It runs in production at
+**calixam.ir**, serving from Iran over an offshore proxy tunnel since direct
+YouTube access is blocked from Iranian IPs.
+
+## What it does
+
+- **Playback** — `/api/tracks/stream` resolves a title+artist query through a
+  multi-strategy ladder (Innertube search → yt-dlp fallback chain → Audius →
+  SoundCloud) and streams audio straight into the browser. A hybrid path
+  stitches an Innertube first-chunk (near-instant first byte) to a yt-dlp tail
+  as one continuous response, so cold start is ~1–2s instead of the 5–9s a
+  plain yt-dlp resolve takes. Full Range/206 support, disk + Redis caching,
+  single-flight de-duplication, and a never-truncate retry loop so a flaky
+  upstream never kills a song early.
+- **Endless radio** — the queue auto-refills from `recommendForTrack()` so
+  playback never runs dry; 4 built-in Icecast stations (laut.fm, SomaFM) play
+  with zero YouTube involvement.
+- **Rooms** — public listening rooms with host-controlled playback, a shared
+  queue, live chat, and presence, all over Socket.IO with a Redis adapter for
+  horizontal scaling.
+- **Chat / DMs** — a full inbox UI (`/people`) with rich message types (shared
+  tracks, images, replies, edits, pins), per-device delete-for-me, mutual
+  delete-for-everyone, and blocking.
+- **Social** — profiles with banners, followers, mutual-friends, a
+  notifications center (desktop popover + mobile page) unifying follows, DMs,
+  and release alerts.
+- **Discovery** — search with language/mood/year/country filters (iTunes +
+  Deezer backed), curated vibes and collections, artist pages, and a
+  recommendations engine for "more like this."
+- **Library** — liked songs, playlists (with Spotify playlist import), saved
+  artists, playback resume across sessions.
+- **Auth** — email+password (Argon2id) or Google OAuth (PKCE), email
+  verification, password reset, CSRF-protected sessions, audit log.
+- **Telegram bot** — a companion bot (`grammy`) for account linking and
+  streaming tracks through Telegram.
 
 ## Stack
 
-- **Frontend** — Next.js 15 (App Router), React 19, Tailwind CSS, Framer Motion, Radix UI, Zustand.
-- **API** — Next.js Route Handlers + a custom `server.ts` that mounts Socket.IO on the same HTTP server.
-- **Auth** — Email + password, Argon2id hashing (`@node-rs/argon2`), iron-session cookies, CSRF synchronizer tokens, sliding-window rate limits, audit log, account lock after 6 failed attempts.
-- **DB** — PostgreSQL 16 + Drizzle ORM (TypeScript-native, no runtime engine).
-- **Real-time** — Socket.IO with Redis pub/sub adapter (horizontal scaling).
-- **Audio** — Lavalink v4 for search + track resolution. A Node.js bridge streams the resolved source (currently YouTube via `@distube/ytdl-core`) directly into the browser `<audio>` element, so playback works without Discord.
+- **Frontend** — Next.js 15 (App Router), React 19, Tailwind CSS, Framer
+  Motion, Radix UI, Zustand.
+- **API** — Next.js Route Handlers + a custom `server.ts` that mounts
+  Socket.IO on the same HTTP server.
+- **DB** — PostgreSQL 16 + Drizzle ORM.
+- **Real-time** — Socket.IO with a Redis pub/sub adapter.
+- **Audio resolution** — `youtubei.js` (Innertube) as the fast path, `yt-dlp`
+  as the fallback ladder, Audius and SoundCloud as last resorts. No Lavalink —
+  resolution and streaming are both done directly in the Node process.
+- **Auth** — `iron-session` cookies, `@node-rs/argon2`, Google OAuth, CSRF
+  synchronizer tokens, Redis-backed sliding-window rate limits.
+- **Ops** — Docker Compose stack (web, socket, Postgres, Redis, nginx, an
+  xray sidecar for the proxy tunnel, a Gradle-based `ytresolver` helper).
 
 ## Requirements
 
 - Node.js 20+
-- Docker + Docker Compose (or your own Postgres/Redis/Lavalink)
+- Docker + Docker Compose (or your own Postgres/Redis)
+- `yt-dlp` and `deno` available in the runtime environment (used by the
+  audio resolution ladder — see the Dockerfile)
 
 ## Quick start
 
 ```bash
-# 1. Bring up Postgres, Redis, Lavalink
+# 1. Bring up Postgres + Redis
 docker compose up -d
 
-# 2. Copy the env template and edit the secrets
+# 2. Copy the env template and fill in real values
 cp .env.example .env.local
 # Generate a strong SESSION_SECRET:
 #   node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
@@ -38,169 +85,94 @@ npm run db:push
 # 5. Seed a demo user + tracks + rooms
 npm run db:seed
 
-# 6. Start the app (custom server for Socket.IO)
+# 6. Start the app (custom server for Socket.IO) and, in a second terminal,
+#    the standalone socket process used in production
 npm run dev
+npm run dev:socket
 ```
 
-Then open http://localhost:3000. Log in with the seed account:
-
-- Email: `ada@ravible.local`
-- Password: `RavibleDemo!2026`
-
-Sign-up emails print to the server console when SMTP is not configured — the console is where you'll find the verification link in dev.
+Then open http://localhost:3000. Sign-up emails print to the server console
+when SMTP isn't configured.
 
 ## What lives where
 
 ```
 app/
-  (app)/           ← authed / shell routes: /, /search, /rooms, /library/*
-  (auth)/          ← /sign-in, /sign-up, /verify, /reset
+  (app)/            ← authed shell routes: /, /search, /rooms, /people (chat),
+                       /library, /playlists, /radio, /podcasts, /vibes,
+                       /collections, /artists, /albums, /cafes, /notifications,
+                       /profile, /settings
+  (auth)/           ← /sign-in, /sign-up, /verify, /reset
   api/
-    auth/          ← register, login, logout, session, csrf, reset, verify-email
-    rooms/         ← list, create, single (queue/chat/playback move via sockets)
-    songs/         ← search (Lavalink + local DB fallback)
-    audio/         ← the ytdl bridge — GET /api/audio/stream/[trackId]
+    auth/           ← register, login, logout, session, csrf, Google OAuth,
+                       Telegram WebApp auth, verify/reset
+    tracks/         ← stream (the real playback endpoint), preview, report
+    rooms/, dm/, people/, notifications/  ← realtime-adjacent REST endpoints
+    search/, recommendations/, artists/, albums/, collections/, vibes/,
+    playlists/, podcasts/, radio/, lyrics/  ← discovery + content endpoints
 lib/
-  auth/            ← password, session, tokens, mailer, csrf, user service, rate-limit
-  db/              ← Drizzle schema + connection
-  socket/          ← events, server handlers, client hook
-  audio-bridge.ts  ← Node stream generator for real audio playback
-  lavalink.ts      ← Lavalink v4 REST client + DB cache
-  redis.ts         ← ioredis singleton
-  env.ts           ← Zod-validated env
-  http.ts, audit.ts, validation.ts
-components/        ← UI (glass, wave-ribbon, room view, mini-player, auth engine)
-middleware.ts      ← CSP + security headers + protected/auth redirects
-server.ts          ← custom Next.js entry that mounts Socket.IO
-docker-compose.yml
-infra/lavalink/application.yml
-scripts/seed.ts
-drizzle.config.ts
+  auth/             ← password, session, tokens, mailer, csrf, user service
+  db/               ← Drizzle schema + connection
+  socket/           ← events, server handlers, client hook
+  yt-innertube-player.ts, yt-music-search.ts  ← Innertube resolution
+  recommend.ts      ← Deezer/iTunes-backed recommendations
+  redis.ts, env.ts (Zod-validated), audit.ts, validation.ts
+components/         ← UI (player, room view, chat, now-playing, queue, auth)
+middleware.ts       ← CSP + security headers + protected/auth redirects
+server.ts           ← custom Next.js entry that mounts Socket.IO
+scripts/            ← seed, backfills, telegram bot, socket server, proxy
+                       health check, cookie export for yt-dlp
+infra/
+  nginx/            ← reverse proxy + rate limiting config
+  xray/             ← offshore proxy tunnel templates (real values stay on
+                       the server, never in this repo)
+  lavalink/         ← legacy config, kept for reference; not on the hot path
+drizzle/            ← SQL migrations
 ```
 
 ## Security posture
 
-Server-side:
-
-- Argon2id password hashing (OWASP 2024 params: 19 MiB memory, t=2, p=1).
-- iron-session cookies: `httpOnly`, `sameSite=lax`, `secure` in production, 30-day TTL, encrypted with `SESSION_SECRET`. Session rows in DB let us revoke on password reset.
-- CSRF: synchronizer token via `x-csrf-token` header on every state-changing request. Verified with `timingSafeEqual`.
-- Rate limits (per IP + per user): login, register, email resend, password reset, chat, search — all sliding-window over Redis, falls back to in-memory in dev.
-- Account lock: 6 failed login attempts → 15-minute lock.
-- Password reset: single-use tokens, SHA-256 stored, 30-minute TTL, all sessions revoked on completion.
-- Email verification: single-use, 24-hour TTL. Auto-sign-in is disabled until verified.
-- User enumeration: password reset always returns 200.
-- Audit log: every auth event, room creation/deletion, moderation action, with IP + user agent.
-- SQL injection: Drizzle parameterises everything. No template SQL in the app.
-- Middleware guards protected routes and adds strict headers:
-  - `Content-Security-Policy` (script-src excludes `unsafe-eval` in prod)
-  - `X-Content-Type-Options: nosniff`
-  - `X-Frame-Options: DENY`
-  - `Referrer-Policy: strict-origin-when-cross-origin`
-  - `Permissions-Policy` (camera=(), microphone=(self))
-  - `Strict-Transport-Security` (production only, 2y + preload)
-  - `Cross-Origin-Opener-Policy: same-origin`
-- Zod validates every request body.
-- Long URLs (>4KB) rejected at the HTTP layer as a cheap DoS defence.
-- Socket.IO handshake verifies the same iron-session cookie and confirms the DB session hasn't been revoked before allowing WS traffic.
-
-Client-side:
-
-- CSRF token fetched on first API call and reused from memory.
-- Session cookie is `HttpOnly` — never accessible from JS.
-- `localStorage` only holds volume + last-track — never credentials or tokens.
-- All external image domains are allowlisted in `next.config.ts`.
-
-## Lavalink notes
-
-Lavalink is a JVM audio node built for Discord bots. Its native audio path
-(Opus/UDP → Discord voice endpoint) is not usable in a browser. Ravible uses
-Lavalink for two things:
-
-1. Search resolution (`/v4/loadtracks` — YouTube, SoundCloud, Bandcamp, Twitch, Vimeo).
-2. Track metadata caching (artwork, duration, ISRC).
-
-Playback in the browser goes through the audio bridge at
-`/api/audio/stream/[trackId]`. This bridge takes the resolved source URI and
-re-fetches the audio via a browser-friendly method — for YouTube that's
-`@distube/ytdl-core`, which grabs the direct audio stream from YouTube's
-own player.
-
-### YouTube ToS
-
-YouTube's ToS prohibit "downloading" via unofficial clients. Personal or
-small-group use of ytdl bridges is grey but usually tolerated; a public
-commercial product is not. Toggle the bridge off via
-`AUDIO_BRIDGE_ENABLED=false` if you want to ship a public build and switch
-to previews-only (iTunes / Deezer 30-second clips).
-
-### Lavalink config
-
-The bundled `infra/lavalink/application.yml` enables the YouTube plugin and
-LavaSrc. If you want Spotify metadata (recommended for a public product),
-add your Spotify Client ID / Secret to `application.yml` under
-`plugins.lavasrc.sources.spotify`.
-
-## Real-time contract
-
-Client → server events:
-
-- `room:join(roomId, ack)` — creates a `roomMembers` row, joins the socket to the room, snapshot pushed back.
-- `room:leave(roomId)`
-- `chat:send(roomId, body, kind)` — rate-limited (40/min per user).
-- `voice:toggle(roomId, inVoice, micMuted)`
-- `playback:seek | toggle | next` — host-only, verified server-side.
-- `queue:add | approve | remove`
-
-Server → client:
-
-- `room:snapshot` — full state on join.
-- `room:presence` — members changed.
-- `chat:message` — new chat entry.
-- `queue:updated` — queue mutated.
-- `playback:tick` — playback state changed (host action or auto-advance).
-- `toast` / `error`
-
-Every event that mutates state:
-
-1. Verifies the socket has an authenticated `userId`.
-2. Verifies the DB session row is still active.
-3. Re-checks host permission before host-only actions.
-
-## Scaling notes
-
-- **Postgres**: connection pool capped at 10 per process (`postgres.js`). Bump for higher concurrency.
-- **Redis** enables horizontal scaling of Socket.IO. Without it, only single-instance.
-- **Audio bridge** streams are heavy — consider putting the `/api/audio/*` routes on a dedicated node process behind the load balancer.
-- **Lavalink** node is stateless; you can run multiple and shard by room ID.
+- Argon2id password hashing (OWASP 2024 params).
+- `iron-session` cookies: `httpOnly`, `sameSite=lax`, `secure` in production,
+  encrypted with `SESSION_SECRET`; sessions are rows in the DB so they can be
+  revoked on password reset or logout.
+- CSRF synchronizer token verified with `timingSafeEqual` on every
+  state-changing request; the client refetches and retries once on a stale
+  token instead of surfacing a hard failure.
+- Redis-backed sliding-window rate limits per IP + per user on login,
+  register, password reset, chat, and search.
+- Account lock after repeated failed logins; password reset always returns
+  200 to avoid user enumeration.
+- Audit log for auth events, moderation actions, and room lifecycle.
+- Drizzle parameterises every query — no raw SQL string interpolation.
+- Strict security headers from `middleware.ts` (CSP, HSTS, frame-ancestors,
+  nosniff, permissions-policy).
+- Socket.IO handshake re-verifies the session cookie and DB session state
+  before allowing any realtime traffic.
 
 ## Deployment
 
-Not tied to any provider. Recommended layout:
-
-- One VPS (or Fly.io / Railway VM) running Node + Postgres + Redis + Lavalink via `docker compose`. Suitable up to a few thousand simultaneous listeners.
-- For scale: separate Postgres (Neon or self-hosted), Redis (Upstash or self-hosted), Lavalink cluster, and the Node app across multiple instances behind a load balancer with sticky sessions for the Socket.IO polling fallback.
+Runs today as a Docker Compose stack (`docker-compose.prod.yml`) behind
+nginx, fronted by a CDN, with an `xray` sidecar tunneling YouTube traffic
+through an offshore gateway (the production VPS is in a region where direct
+YouTube access is blocked). `.env.production` holds every credential;
+nothing server-specific is committed here — `infra/xray/*.json` in this repo
+are templates with `REPLACE_WITH_*` placeholders, not the live configs.
 
 ## Scripts
 
 ```bash
-npm run dev        # custom server (Next + Socket.IO)
-npm run dev:next   # plain next dev (no sockets — for pure UI work)
+npm run dev            # custom server (Next + Socket.IO)
+npm run dev:socket      # standalone socket process (matches production)
 npm run build
 npm run start
 npm run lint
-npm run db:generate   # SQL migrations from schema.ts
-npm run db:push       # apply schema to configured DB (dev-friendly)
-npm run db:studio     # Drizzle Studio
-npm run db:seed       # demo user + rooms + tracks
-npm run docker:up     # docker compose up
-npm run docker:down
+npm run db:generate     # SQL migrations from schema.ts
+npm run db:push         # apply schema to configured DB (dev-friendly)
+npm run db:studio       # Drizzle Studio
+npm run db:seed         # demo user + rooms + tracks
+npm run artists:refresh # backfill artist metadata
+npm run match:backfill  # backfill track-match cache
+npm run lyrics:backfill # backfill synced lyrics
+npm run docker:up / docker:down
 ```
-
-## What's still on the punch list
-
-- Frontend for real-time in room detail (currently uses local state; sockets are wired but not yet consumed by the RoomView component).
-- MFA (TOTP) — DB columns exist, endpoints and enroll UI are not yet.
-- Admin dashboard for moderation / audit review.
-- Automated tests (Vitest + Playwright).
-- Prometheus metrics endpoint.
