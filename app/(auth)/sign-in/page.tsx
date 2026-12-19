@@ -180,7 +180,7 @@ function SignInPageInner() {
                   className="text-[12px] text-iris-300 hover:text-iris-200 underline underline-offset-2 disabled:opacity-60"
                 >
                   {resendState === "sent"
-                    ? "Sent — check your inbox (and spam)"
+                    ? "Code sent — check your inbox (and spam)"
                     : resendState === "sending"
                       ? "Sending…"
                       : "Resend confirmation email"}
@@ -215,6 +215,7 @@ function SignInPageInner() {
         <div className="flex-1 border-t border-white/[0.07]" />
       </div>
 
+      <Link href="/verify" className="block text-center text-sm text-iris-300">Enter email verification code</Link>
       <GoogleSigninButton nextPath={next !== "/" ? next : undefined} />
 
       <p className="mt-6 text-[12.5px] text-pearl-400 text-center">

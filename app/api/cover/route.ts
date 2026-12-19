@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { redis } from "@/lib/redis";
 import { rateLimit, rateLimits } from "@/lib/auth/rate-limit";
 import { clientIp } from "@/lib/http";
+import { proxyImageUrl } from "@/lib/utils";
+import { getXrayDispatcher } from "@/lib/xray-dispatcher";
 
 /**
  * Cover-art fallback lookup.
@@ -68,6 +70,7 @@ async function lookupItunes(params: {
 
   try {
     const res = await fetch(url.toString(), {
+      ...(await getXrayDispatcher()),
       signal: AbortSignal.timeout(ITUNES_TIMEOUT_MS),
       headers: { "User-Agent": "Ravible/1.0 (+https://calixam.ir)" },
     });
@@ -114,7 +117,7 @@ export async function GET(req: NextRequest) {
         if (raw === "") {
           return NextResponse.json({ error: "not_found" }, { status: 404 });
         }
-        return NextResponse.redirect(raw, 302);
+        return new Response(null, { status: 302, headers: { Location: proxyImageUrl(raw) ?? raw } });
       }
     } catch {
       /* fall through to a live lookup */
@@ -140,5 +143,5 @@ export async function GET(req: NextRequest) {
   if (!url) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
-  return NextResponse.redirect(url, 302);
+  return new Response(null, { status: 302, headers: { Location: proxyImageUrl(url) ?? url } });
 }

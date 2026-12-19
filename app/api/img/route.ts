@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { err } from "@/lib/http";
+import { getXrayDispatcher } from "@/lib/xray-dispatcher";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -78,10 +79,12 @@ export async function GET(req: NextRequest) {
   try {
     let target = parsed;
     let upstream: Response | null = null;
+    const proxy = await getXrayDispatcher();
 
     // At most MAX_REDIRECTS hops, each one validated before we follow it.
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       upstream = await fetch(target.toString(), {
+        ...proxy,
         signal: ac.signal,
         // Never forward cookies to the third party. `credentials` on the
         // server fetch is a no-op but stated for future-me.

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -35,6 +35,8 @@ import { usePlayer, useToasts } from "@/lib/store";
 import { useSession } from "@/components/session-provider";
 import { api, type ApiError } from "@/lib/api-client";
 import { useRoomSocket } from "@/lib/socket/client";
+import { buildStreamUrl } from "@/lib/stream-url";
+import { usePrewarm } from "@/lib/hooks/use-prewarm";
 import { InviteDialog } from "@/components/room/invite-dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import type {
@@ -91,7 +93,7 @@ function trackToSong(t: TrackMeta): Song {
     genre: "Music",
     artworkUrl: t.artworkUrl,
     previewUrl: t.previewUrl,
-    streamUrl: `/api/tracks/stream?q=${encodeURIComponent(t.streamQuery)}`,
+    streamUrl: buildStreamUrl(t),
   };
 }
 
@@ -121,6 +123,9 @@ export function RoomView({ data }: { data: RoomViewData }) {
     })),
   );
   const [queue, setQueue] = useState<QueueEntry[]>([]);
+  usePrewarm(queue.filter(entry => entry.approved).map(entry => ({
+    streamUrl: buildStreamUrl(entry.track),
+  })), 1);
   const [chat, setChat] = useState<ChatEvent[]>([]);
   const [playback, setPlayback] = useState<PlaybackState>({
     track: data.nowPlaying
@@ -136,10 +141,12 @@ export function RoomView({ data }: { data: RoomViewData }) {
       : null,
     positionMs: 0,
     serverTime: Date.now(),
+    playbackKey: null,
     isPlaying: false,
     loop: false,
   });
   const [membership, setMembership] = useState<"idle" | "leaving">("idle");
+  const receivedPlaybackAt = useRef(0);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<"queue" | "chat" | "people">("queue");
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -202,13 +209,17 @@ export function RoomView({ data }: { data: RoomViewData }) {
     }) => {
       setMembers(payload.members);
       setQueue(payload.queue);
+      receivedPlaybackAt.current = performance.now();
       setPlayback(payload.playback);
       setChat(payload.recentChat);
     };
     const onPresence = (payload: { members: PublicMember[] }) => setMembers(payload.members);
     const onChat = (msg: ChatEvent) => setChat((prev) => [...prev, msg].slice(-100));
     const onQueue = (payload: { queue: QueueEntry[] }) => setQueue(payload.queue);
-    const onPlayback = (payload: { playback: PlaybackState }) => setPlayback(payload.playback);
+    const onPlayback = (payload: { playback: PlaybackState }) => {
+      receivedPlaybackAt.current = performance.now();
+      setPlayback(payload.playback);
+    };
 
     socket.on("room:snapshot", onSnapshot);
     socket.on("room:presence", onPresence);
@@ -242,64 +253,39 @@ export function RoomView({ data }: { data: RoomViewData }) {
   } = usePlayer();
   const lastAppliedTrackId = useRef<string | null>(null);
 
-  // Mirror the server's loop flag into the local audio engine so every
-  // client's audio element restarts on end when the host enables loop.
   useEffect(() => {
-    setLoopMode(playback.loop);
-  }, [playback.loop, setLoopMode]);
+    const previous = usePlayer.getState().loopMode;
+    setLoopMode(false);
+    return () => {
+      usePlayer.setState({ roomTrackId: null });
+      setLoopMode(previous);
+    };
+  }, [setLoopMode]);
 
   useEffect(() => {
     if (!playback.track) {
       lastAppliedTrackId.current = null;
-      pause();
+      const state = usePlayer.getState();
+      if (state.roomTrackId === state.currentId) pause();
+      usePlayer.setState({ roomTrackId: null });
       return;
     }
+    if (!playback.playbackKey) return;
     if (playback.track.id !== lastAppliedTrackId.current) {
+      usePlayer.setState({ roomTrackId: playback.track.id });
       playTrack(trackToSong(playback.track));
       lastAppliedTrackId.current = playback.track.id;
     }
-    // Apply position from server (accounting for network hop).
-    const targetSec = Math.floor(playback.positionMs / 1000);
-    if (Math.abs(targetSec - progressSec) > 2) seekLocal(targetSec);
-    if (playback.isPlaying !== localIsPlaying) {
+    if (playback.isPlaying !== usePlayer.getState().isPlaying) {
       if (playback.isPlaying) play();
       else pause();
     }
-    // We intentionally omit progressSec / localIsPlaying from deps so we
-    // don't loop against our own player. This effect fires when the server
-    // updates playback, and the store reconciles internally.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playback.track?.id, playback.isPlaying, playback.serverTime]);
-
-  // When the host's audio ends, tell the server to advance. With loop on,
-  // the native audio.loop attribute handles restart client-side and the
-  // server already knows to hold the current track — sending playback:next
-  // here would race the loop and briefly push progressSec past duration.
-  //
-  // Guard with a ref so the emit fires exactly once per track transition.
-  // Otherwise tick's ~4Hz updates could hold `progressSec >= duration - 1`
-  // true across several frames and fire `playback:next` multiple times,
-  // skipping past the next queue entry entirely.
-  const advancedForTrackRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!isHost) return;
-    if (playback.loop) return;
-    const song = current();
-    if (!song || !playback.track) return;
-    const tid = playback.track.id;
-    if (advancedForTrackRef.current === tid) return;
-    if (progressSec >= song.durationSec - 1 && progressSec > 0 && playback.isPlaying) {
-      advancedForTrackRef.current = tid;
-      socket.emit("playback:next", data.id);
-    }
-  }, [isHost, progressSec, playback.isPlaying, playback.loop, playback.track, data.id, socket, current]);
-
-  // Reset the "already advanced" guard when the server confirms the track
-  // actually changed. Without this, coming back to a track later in the
-  // session would find the ref still pointing at it and skip auto-next.
-  useEffect(() => {
-    advancedForTrackRef.current = null;
-  }, [playback.track?.id]);
+    const delay = playback.isPlaying ? performance.now() - receivedPlaybackAt.current : 0;
+    const duration = playback.track.durationSec;
+    const position = (playback.positionMs + Math.max(0, delay)) / 1000;
+    const target = duration > 0 ? Math.min(position, Math.max(0, duration - 0.1)) : position;
+    if (Math.abs(target - usePlayer.getState().progressSec) > 0.75) seekLocal(target);
+  }, [playback, localIsLoading, playTrack, play, pause, seekLocal]);
 
   // ─── Actions ────────────────────────────────────────────────────────
   const sendChat = (body: string) => {
@@ -333,7 +319,9 @@ export function RoomView({ data }: { data: RoomViewData }) {
   const hostToggle = () => socket.emit("playback:toggle", data.id, !playback.isPlaying);
   const hostSeek = (positionSec: number) =>
     socket.emit("playback:seek", data.id, Math.max(0, positionSec) * 1000);
-  const hostSkip = () => socket.emit("playback:next", data.id);
+  const hostSkip = () => {
+    if (playback.playbackKey) socket.emit("playback:next", data.id, playback.playbackKey);
+  };
   const hostSeekRelative = (deltaSec: number) => {
     const target = Math.max(0, progressSec + deltaSec);
     socket.emit("playback:seek", data.id, target * 1000);

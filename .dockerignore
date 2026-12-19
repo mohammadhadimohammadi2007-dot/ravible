@@ -41,3 +41,5 @@ audio-cache
 tandem-tracks
 *.m4a
 *.part
+.next-local
+ravible-windows/

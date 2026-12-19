@@ -1,33 +1,52 @@
 ﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Plus, Search as SearchIcon, X } from "lucide-react";
 import { RoomCard, type ApiRoom } from "@/components/room-card";
 import { CreateRoomDialog, GENRES } from "@/components/create-room-dialog";
 import { cn } from "@/lib/utils";
 
 export default function RoomsPage() {
+  const router = useRouter();
   const [q, setQ] = useState("");
+  const [invite, setInvite] = useState("");
+  const [inviteError, setInviteError] = useState(false);
+
+  function openInvite(event: React.FormEvent) {
+    event.preventDefault();
+    try {
+      const room = new URL(invite.trim(), window.location.origin);
+      if (room.origin !== window.location.origin || !/^\/rooms\/[a-z0-9_-]+\/?$/i.test(room.pathname)) {
+        setInviteError(true);
+        return;
+      }
+      const code = room.searchParams.get("invite");
+      const query = code ? `?invite=${encodeURIComponent(code)}` : "";
+      router.push(room.pathname + query);
+    } catch {
+      setInviteError(true);
+    }
+  }
   // "All" clears the filter; every other value is matched case-insensitively
   // against the room's genre column.
   const [genre, setGenre] = useState<string>("All");
   const [open, setOpen] = useState(false);
   const [rooms, setRooms] = useState<ApiRoom[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let cancelled = false;
-    fetch("/api/rooms", { cache: "no-store" })
+    const request = new AbortController();
+    fetch("/api/rooms", { cache: "no-store", signal: request.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error(`http_${r.status}`);
         return (await r.json()) as { rooms: ApiRoom[] };
       })
-      .then((d) => !cancelled && setRooms(d.rooms))
-      .catch((e) => !cancelled && setError((e as Error).message));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+      .then((d) => !request.signal.aborted && setRooms(d.rooms))
+      .catch(() => !request.signal.aborted && setError("Could not load rooms."));
+    return () => request.abort();
+  }, [attempt]);
 
   const filtered = useMemo(() => {
     if (!rooms) return [];
@@ -72,8 +91,8 @@ export default function RoomsPage() {
             <h1 className="mt-1.5 font-display font-semibold tracking-tight text-pearl-50 text-[38px] leading-tight">
               Rooms open now.
             </h1>
-            <p className="mt-1.5 text-[13.5px] text-pearl-400">
-              {rooms === null ? (
+            <p role="status" className="mt-1.5 text-[13.5px] text-pearl-400">
+              {error ? null : rooms === null ? (
                 "Loading rooms…"
               ) : (
                 <>
@@ -94,6 +113,8 @@ export default function RoomsPage() {
         <div className="card rounded-2xl px-4 py-3 flex items-center gap-3">
           <SearchIcon size={16} className="text-pearl-400" />
           <input
+            type="search"
+            aria-label="Search rooms"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search rooms by name or vibe…"
@@ -103,12 +124,26 @@ export default function RoomsPage() {
             <button
               onClick={() => setQ("")}
               className="h-7 w-7 grid place-items-center rounded-full text-pearl-400 hover:text-pearl-100 hover:bg-white/[0.05]"
-              aria-label="Clear"
+              aria-label="Clear room search"
             >
               <X size={14} />
             </button>
           )}
         </div>
+
+        <details className="text-sm text-pearl-300">
+          <summary className="cursor-pointer">Open a room invite</summary>
+          <form onSubmit={openInvite} className="mt-3 flex flex-wrap gap-2">
+            <input aria-label="Room invite link" placeholder="Paste the invite link"
+              value={invite} onChange={(event) => {
+                setInvite(event.target.value);
+                setInviteError(false);
+              }}
+              className="min-w-0 flex-1 rounded-lg border border-white/15 bg-white/5 px-3 py-2" required />
+            <button type="submit" className="btn btn-primary">Open room</button>
+          </form>
+          {inviteError && <p role="alert" className="mt-2 text-blush-300">Enter a Ravible room link.</p>}
+        </details>
 
         {genreFilters.length > 2 && (
         <div className="flex flex-wrap gap-1.5">
@@ -130,7 +165,13 @@ export default function RoomsPage() {
 
       {error && (
         <div className="card rounded-2xl p-6 text-center text-blush-300 text-[13px]">
-          Couldn&apos;t load rooms ({error}). Try refreshing.
+          <p role="alert">{error}</p>
+          <button type="button" className="btn btn-primary mt-3" onClick={() => {
+            setError(null);
+            setAttempt((value) => value + 1);
+          }}>
+            Try again
+          </button>
         </div>
       )}
 

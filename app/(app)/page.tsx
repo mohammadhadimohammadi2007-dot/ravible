@@ -24,7 +24,7 @@ import { STATIONS } from "@/lib/radio";
 import { collectionsForRegion } from "@/lib/collections";
 import { HomeHero, InfoCards } from "@/components/home/hero-card";
 import { GetAppBanner } from "@/components/home/get-app-banner";
-import { PlayTile } from "@/components/home/play-tile";
+import { PlayTile, PrewarmHomeSongs } from "@/components/home/play-tile";
 import { Rail } from "@/components/home/rail";
 import { firstName as extractFirstName, playlistTitle } from "@/lib/utils";
 
@@ -340,6 +340,38 @@ export default async function HomePage() {
         guest={!user}
       />
 
+      {/* Live rooms row — real public rooms, or an invitation to start one. */}
+      <Shelf title="Live on Ravible" action={{ href: "/rooms", label: "See all" }}>
+        <Rail>
+          {liveRoomsRows.map((room) => (
+            <div
+              key={room.id}
+              className="w-[280px] sm:w-[320px] shrink-0 snap-start"
+            >
+              <RoomCard room={room} />
+            </div>
+          ))}
+          {/* Honest empty state. This used to fill the row with invented
+              rooms — "Café Noir", a LIVE badge, 27 members, a verified tick —
+              none of which existed, so a visitor who tapped Join found an
+              empty Rooms page. */}
+          {liveRoomsRows.length === 0 && (
+            <Link
+              href="/rooms"
+              className="w-[280px] sm:w-[320px] shrink-0 snap-start rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] p-5 flex flex-col justify-center gap-1.5 hover:border-iris-400/40 transition-colors group"
+            >
+              <div className="text-[15px] text-pearl-50 font-medium">No rooms live right now</div>
+              <div className="text-[12.5px] text-pearl-400 leading-relaxed">
+                Start one and invite friends — everyone hears the same song at the same second.
+              </div>
+              <span className="mt-2 inline-flex items-center gap-1 text-[12.5px] text-iris-300 group-hover:text-iris-200">
+                <Plus size={13} /> Start a room
+              </span>
+            </Link>
+          )}
+        </Rail>
+      </Shelf>
+
       <InfoCards />
 
       {/* Signed-in listener with likes → their own "Liked Songs" row, each
@@ -379,6 +411,7 @@ export default async function HomePage() {
                 : { href: "/search", label: "See all" }
             }
           >
+            <PrewarmHomeSongs songs={songs} />
             <Rail>
               {songs.map((song) => (
                 <PlayTile key={song.id} song={song} />
@@ -619,37 +652,7 @@ export default async function HomePage() {
         </Rail>
       </Shelf>
 
-      {/* Live rooms row — real public rooms, or an invitation to start one. */}
-      <Shelf title="Live on Ravible" action={{ href: "/rooms", label: "See all" }}>
-        <Rail>
-          {liveRoomsRows.map((room) => (
-            <div
-              key={room.id}
-              className="w-[280px] sm:w-[320px] shrink-0 snap-start"
-            >
-              <RoomCard room={room} />
-            </div>
-          ))}
-          {/* Honest empty state. This used to fill the row with invented
-              rooms — "Café Noir", a LIVE badge, 27 members, a verified tick —
-              none of which existed, so a visitor who tapped Join found an
-              empty Rooms page. */}
-          {liveRoomsRows.length === 0 && (
-            <Link
-              href="/rooms"
-              className="w-[280px] sm:w-[320px] shrink-0 snap-start rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] p-5 flex flex-col justify-center gap-1.5 hover:border-iris-400/40 transition-colors group"
-            >
-              <div className="text-[15px] text-pearl-50 font-medium">No rooms live right now</div>
-              <div className="text-[12.5px] text-pearl-400 leading-relaxed">
-                Start one and invite friends — everyone hears the same song at the same second.
-              </div>
-              <span className="mt-2 inline-flex items-center gap-1 text-[12.5px] text-iris-300 group-hover:text-iris-200">
-                <Plus size={13} /> Start a room
-              </span>
-            </Link>
-          )}
-        </Rail>
-      </Shelf>
+
     </div>
   );
 }

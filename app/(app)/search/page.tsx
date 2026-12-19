@@ -9,10 +9,9 @@ import { ArtistThumb } from "@/components/artist-thumb";
 import { usePlayer, useToasts } from "@/lib/store";
 import { useSession } from "@/components/session-provider";
 import { useRouter, usePathname } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { cn, proxyImageUrl } from "@/lib/utils";
 import type { Song } from "@/lib/mock-data";
 import { SearchFilters } from "@/components/search/search-filters";
-import { usePrewarm } from "@/lib/hooks/use-prewarm";
 import {
   DEFAULT_FILTERS,
   activeFilterCount,
@@ -156,12 +155,13 @@ export default function SearchPage() {
   const [tab, setTab] = useState<Tab>("All");
   const [data, setData] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [suggestions, setSuggestions] = useState<Suggest[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestActive, setSuggestActive] = useState(-1);
   const [history, setHistory] = useState<string[]>([]);
   const abortRef = useRef<AbortController | null>(null);
-  const suggestAbortRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const loadTracks = usePlayer((s) => s.loadTracks);
   const playTrack = usePlayer((s) => s.playTrack);
@@ -174,9 +174,6 @@ export default function SearchPage() {
   const [filterData, setFilterData] = useState<Song[] | null>(null);
   const [filterLoading, setFilterLoading] = useState(false);
 
-  // Pre-resolve the top few results the moment they render, so the first
-  // click is a warm (search-skipped) resolve rather than a cold one.
-  usePrewarm(data?.songs);
   const filterAbortRef = useRef<AbortController | null>(null);
   const filtersActive = activeFilterCount(filters) > 0;
 
@@ -194,6 +191,8 @@ export default function SearchPage() {
     const ac = new AbortController();
     filterAbortRef.current = ac;
     setFilterLoading(true);
+    setFilterData(null);
+    setSearchFailed(false);
     const p = new URLSearchParams();
     if (debounced) p.set("q", debounced);
     p.set("lang", filters.lang);
@@ -201,52 +200,54 @@ export default function SearchPage() {
     p.set("mood", filters.mood);
     p.set("decade", filters.decade);
     fetch(`/api/search/filter?${p.toString()}`, { signal: ac.signal })
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`Search failed: ${r.status}`);
+        return r.json();
+      })
       .then((body: { songs: Song[] }) => {
+        if (ac.signal.aborted) return;
         setFilterData(body.songs ?? []);
         loadTracks(body.songs ?? []);
       })
-      .catch((e) => {
-        if (e.name !== "AbortError") console.warn("filter failed", e);
+      .catch(() => {
+        if (!ac.signal.aborted) setSearchFailed(true);
       })
-      .finally(() => setFilterLoading(false));
+      .finally(() => { if (!ac.signal.aborted) setFilterLoading(false); });
     return () => ac.abort();
-  }, [filters, filtersActive, debounced, loadTracks]);
+  }, [filters, filtersActive, debounced, loadTracks, searchAttempt]);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(q.trim()), 240);
+    const t = setTimeout(() => setDebounced(q.trim()), 450);
     return () => clearTimeout(t);
   }, [q]);
 
-  // Autosuggest debounce is deliberately snappier (100 ms) than the full
-  // search debounce (240 ms) — a dropdown that appears too slowly feels
-  // like nothing is happening.
   useEffect(() => {
     const trimmed = q.trim();
-    if (trimmed.length < 2) {
+    if (!suggestOpen || trimmed.length < 2) {
       setSuggestions([]);
       setSuggestActive(-1);
       return;
     }
+    const ac = new AbortController();
     const timer = setTimeout(() => {
-      suggestAbortRef.current?.abort();
-      const ac = new AbortController();
-      suggestAbortRef.current = ac;
       fetch(`/api/search/suggest?q=${encodeURIComponent(trimmed)}`, { signal: ac.signal })
         .then((r) => (r.ok ? r.json() : null))
         .then((body: { suggestions?: Suggest[] } | null) => {
-          if (!body) return;
+          if (!body || ac.signal.aborted) return;
           setSuggestions(body.suggestions ?? []);
           setSuggestActive(-1);
         })
         .catch(() => {});
-    }, 100);
-    return () => clearTimeout(timer);
-  }, [q]);
+    }, 220);
+    return () => {
+      clearTimeout(timer);
+      ac.abort();
+    };
+  }, [q, suggestOpen]);
 
   useEffect(() => {
     // No query → show browse tiles, no network call.
-    if (!debounced) {
+    if (filtersActive || !debounced) {
       setData(null);
       setLoading(false);
       return;
@@ -255,11 +256,17 @@ export default function SearchPage() {
     const ac = new AbortController();
     abortRef.current = ac;
     setLoading(true);
+    setData(null);
+    setSearchFailed(false);
     const type = tab.toLowerCase();
     const url = `/api/search?q=${encodeURIComponent(debounced)}&type=${type}`;
     fetch(url, { signal: ac.signal })
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`Search failed: ${r.status}`);
+        return r.json();
+      })
       .then((body: SearchResponse) => {
+        if (ac.signal.aborted) return;
         setData(body);
         loadTracks(body.songs);
         // Only persist to history when the query is meaningful — 2+ chars
@@ -269,12 +276,12 @@ export default function SearchPage() {
           setHistory(loadHistory());
         }
       })
-      .catch((e) => {
-        if (e.name !== "AbortError") console.warn("search failed", e);
+      .catch(() => {
+        if (!ac.signal.aborted) setSearchFailed(true);
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (!ac.signal.aborted) setLoading(false); });
     return () => ac.abort();
-  }, [debounced, tab, loadTracks]);
+  }, [debounced, tab, filtersActive, loadTracks, searchAttempt]);
 
   const pickSuggestion = (s: Suggest) => {
     setSuggestOpen(false);
@@ -397,7 +404,7 @@ export default function SearchPage() {
                         <div className="shrink-0 w-9 h-9 rounded-lg overflow-hidden bg-ink-800 grid place-items-center">
                           {s.artworkUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={s.artworkUrl} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
+                            <img src={proxyImageUrl(s.artworkUrl)} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" />
                           ) : s.kind === "artist" ? (
                             <User size={14} className="text-pearl-400" />
                           ) : s.kind === "playlist" ? (
@@ -478,7 +485,15 @@ export default function SearchPage() {
         )}
       </header>
 
-      {filtersActive ? (
+      {searchFailed && (filtersActive || debounced) ? (
+        <div className="card rounded-2xl p-6 text-center">
+          <p role="alert">Search is temporarily unavailable.</p>
+          <button type="button" className="btn btn-primary mt-3"
+            onClick={() => setSearchAttempt(attempt => attempt + 1)}>
+            Try again
+          </button>
+        </div>
+      ) : filtersActive ? (
         <FilteredResults
           songs={filterData}
           loading={filterLoading}
@@ -662,23 +677,14 @@ function TopResultCard({ top }: { top: NonNullable<TopResult> }) {
             top.kind === "artist" ? "rounded-full" : "rounded-xl shadow-accent",
           )}
         >
-          {cover ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={cover}
-              alt={title}
-              className="h-full w-full object-cover"
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <CoverArt
-              seed={seed}
-              title={title}
-              size={112}
-              rounded={top.kind === "artist" ? "rounded-full" : "rounded-xl"}
-              className="!w-full !h-full"
-            />
-          )}
+          <CoverArt
+            seed={seed}
+            title={title}
+            size={112}
+            artworkUrl={proxyImageUrl(cover)}
+            rounded={top.kind === "artist" ? "rounded-full" : "rounded-xl"}
+            className="!w-full !h-full"
+          />
         </div>
         <div className="mt-5">
           <div className="font-display font-semibold text-[28px] sm:text-[36px] leading-none tracking-tight text-pearl-50 break-words">
@@ -743,17 +749,9 @@ function AlbumGrid({ albums }: { albums: SearchAlbum[] }) {
       {albums.map((a) => (
         <Link key={a.id} href={`/albums/${encodeURIComponent(a.id)}`} className="group block">
           <div className="relative aspect-square rounded-xl overflow-hidden bg-ink-800">
-            {a.coverUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={a.coverUrl}
-                alt={a.title}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <CoverArt seed={a.title + a.artist} title={a.title} size={200} className="!w-full !h-full" />
-            )}
+            <CoverArt seed={a.title + a.artist} title={a.title} size={200}
+              artworkUrl={proxyImageUrl(a.coverUrl)} artist={a.artist} album={a.title}
+              className="!w-full !h-full transition-transform duration-500 group-hover:scale-[1.03]" />
             <div className="absolute inset-0 opacity-0 group-hover:opacity-100 bg-black/30 transition-opacity grid place-items-center">
               <span className="h-11 w-11 rounded-full bg-pearl-50 text-ink-950 grid place-items-center">
                 <Play size={16} fill="currentColor" className="translate-x-[1px]" />
@@ -1002,17 +1000,9 @@ function PlaylistGrid({ playlists }: { playlists: SearchPlaylist[] }) {
       {playlists.map((p) => (
         <Link key={p.id} href={`/playlists/${encodeURIComponent(p.id)}`} className="group block">
           <div className="relative aspect-square rounded-xl overflow-hidden bg-ink-800">
-            {p.coverUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={p.coverUrl}
-                alt={p.title}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <CoverArt seed={p.title + (p.ownerHandle ?? "")} title={p.title} size={200} className="!w-full !h-full" />
-            )}
+            <CoverArt seed={p.title + (p.ownerHandle ?? "")} title={p.title} size={200}
+              artworkUrl={proxyImageUrl(p.coverUrl)}
+              className="!w-full !h-full transition-transform duration-500 group-hover:scale-[1.03]" />
             <div className="absolute inset-0 opacity-0 group-hover:opacity-100 bg-black/30 transition-opacity grid place-items-center">
               <span className="h-11 w-11 rounded-full bg-pearl-50 text-ink-950 grid place-items-center">
                 <Play size={16} fill="currentColor" className="translate-x-[1px]" />
@@ -1049,17 +1039,9 @@ function PodcastGrid({ podcasts }: { podcasts: SearchPodcast[] }) {
           className="group block"
         >
           <div className="relative aspect-square rounded-xl overflow-hidden bg-ink-800">
-            {p.artworkUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={p.artworkUrl}
-                alt={p.title}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <CoverArt seed={p.title + p.artist} title={p.title} size={200} className="!w-full !h-full" />
-            )}
+            <CoverArt seed={p.title + p.artist} title={p.title} size={200}
+              artworkUrl={proxyImageUrl(p.artworkUrl)}
+              className="!w-full !h-full transition-transform duration-500 group-hover:scale-[1.03]" />
           </div>
           <div className="mt-2 text-[13px] text-pearl-50 truncate group-hover:text-iris-300 transition-colors">
             {p.title}

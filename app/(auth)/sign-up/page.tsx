@@ -79,6 +79,7 @@ export default function SignUpPage() {
           Sign in with your new password and tap &ldquo;Resend confirmation email&rdquo;.
         </p>
         <div className="mt-6 flex items-center justify-center gap-3">
+          <Link href="/verify" className="btn btn-primary">Enter email code</Link>
           <Link href="/sign-in" className="btn btn-primary text-[12.5px] inline-flex">
             Go to sign in
           </Link>
@@ -97,7 +98,7 @@ export default function SignUpPage() {
           Check your inbox.
         </h1>
         <p className="mt-2 text-[13.5px] text-pearl-400 max-w-sm mx-auto">
-          We sent a confirmation link to{" "}
+          We sent a confirmation code to{" "}
           <span className="text-pearl-100 font-medium break-all">{done.email}</span>. Click
           it to finish setting up your account.
         </p>

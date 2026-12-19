@@ -5,14 +5,15 @@ import { useRouter, usePathname } from "next/navigation";
 import { CoverArt } from "@/components/cover-art";
 import { usePlayer, useToasts } from "@/lib/store";
 import { useSession } from "@/components/session-provider";
+import { buildStreamUrl } from "@/lib/stream-url";
+import { usePrewarm } from "@/lib/hooks/use-prewarm";
 import type { Song } from "@/lib/mock-data";
 
 /**
  * A "Recently liked" row tile. Clicking it plays the track through the same
  * store pipeline every other card uses — first loadTracks so the metadata
  * is available to the audio engine, then playTrack(song), which the engine
- * subscribes to. No prefetch here: the row is short (10 items) and the
- * user's intent when clicking is unambiguous.
+ * subscribes to. The shelf prepares the first few tracks in the background.
  *
  * The home page hands us bare DB/seed rows with no audio source, and
  * playTrack refuses to start a song that has neither streamUrl nor
@@ -20,6 +21,11 @@ import type { Song } from "@/lib/mock-data";
  * and artist cards use. Guests are bounced to /sign-in like SongCard does,
  * since the stream endpoint 401s without a session.
  */
+export function PrewarmHomeSongs({ songs }: { songs: Song[] }) {
+  usePrewarm(songs.map(song => ({ streamUrl: song.streamUrl ?? buildStreamUrl(song) })));
+  return null;
+}
+
 export function PlayTile({ song }: { song: Song }) {
   const playTrack = usePlayer((s) => s.playTrack);
   const loadTracks = usePlayer((s) => s.loadTracks);
@@ -41,11 +47,11 @@ export function PlayTile({ song }: { song: Song }) {
           router.push(`/sign-in?next=${encodeURIComponent(pathname || "/")}`);
           return;
         }
-        const playable: Song = song.streamUrl || song.previewUrl
+        const playable: Song = song.streamUrl
           ? song
           : {
               ...song,
-              streamUrl: `/api/tracks/stream?q=${encodeURIComponent(`${song.title} ${song.artist}`)}`,
+              streamUrl: buildStreamUrl(song),
             };
         loadTracks([playable]);
         playTrack(playable);

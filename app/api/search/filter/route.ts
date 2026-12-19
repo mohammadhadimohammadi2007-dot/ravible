@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { rateLimit, rateLimits } from "@/lib/auth/rate-limit";
+import { searchProvider } from "@/lib/search-work";
 import { clientIp, err, json } from "@/lib/http";
 import type { Song } from "@/lib/mock-data";
 import { COUNTRIES, DECADES, LANGUAGES, MOODS } from "@/lib/music-filters";
@@ -66,26 +67,8 @@ async function itunesSongs(term: string, storefront: string, limit: number): Pro
   url.searchParams.set("entity", "song");
   url.searchParams.set("limit", String(limit));
   if (storefront) url.searchParams.set("country", storefront.toUpperCase());
-  const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), 6000);
-  try {
-    const res = await fetch(url.toString(), {
-      cache: "no-store",
-      signal: ac.signal,
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "RavibleMusic/1.0 (+https://ravible.local)",
-      },
-    });
-    if (!res.ok) return [];
-    const body = (await res.json()) as { results: ItSong[] };
-    return body.results ?? [];
-  } catch (e) {
-    console.warn("[/api/search/filter] iTunes failed:", (e as Error).message);
-    return [];
-  } finally {
-    clearTimeout(t);
-  }
+  const body = await searchProvider<{ results: ItSong[] }>(url);
+  return body?.results ?? [];
 }
 
 function pick<T extends { key: string }>(list: T[], key: string): T | undefined {
@@ -254,7 +237,7 @@ export async function GET(req: NextRequest) {
   });
   res.headers.set(
     "Cache-Control",
-    "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
+    "no-store",
   );
   return res;
 }

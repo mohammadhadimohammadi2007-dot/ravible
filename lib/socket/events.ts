@@ -59,12 +59,8 @@ export type PlaybackState = {
   track: TrackMeta | null;
   positionMs: number;
   serverTime: number; // ms since epoch on server, for clock drift correction
+  playbackKey: string | null;
   isPlaying: boolean;
-  /**
-   * When true, `playback:next` (auto-fired by the host client at end-of-song)
-   * restarts the current track from 0 instead of popping the queue. Held in
-   * memory on the server per room; resets to false on server restart.
-   */
   loop: boolean;
 };
 
@@ -99,7 +95,7 @@ export interface ClientToServer {
   "voice:toggle": (roomId: string, inVoice: boolean, micMuted: boolean) => void;
   "playback:seek": (roomId: string, positionMs: number) => void;
   "playback:toggle": (roomId: string, isPlaying: boolean) => void;
-  "playback:next": (roomId: string) => void;
+  "playback:next": (roomId: string, playbackKey: string) => void;
   "playback:loop": (roomId: string, loop: boolean) => void;
   "queue:add": (roomId: string, track: QueueAddPayload, suggest: boolean) => void;
   "queue:approve": (roomId: string, queueRowId: string) => void;

@@ -71,7 +71,6 @@ export async function sendMail(mail: Mail): Promise<void> {
    while the brand still reads through the accent. */
 
 const ACCENT = "#6544E8";
-const ACCENT_DARK = "#4d31c7";
 const INK = "#1b1830";
 const MUTED = "#6b6880";
 const BORDER = "#e9e6f5";
@@ -90,12 +89,10 @@ function shell(opts: {
   preheader: string;
   heading: string;
   intro: string;
-  buttonLabel: string;
-  url: string;
+  code: string;
   footnote: string;
   security: string;
 }): string {
-  const url = escapeHtml(opts.url);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -132,23 +129,9 @@ function shell(opts: {
             <p style="margin:0;font-size:14.5px;line-height:1.6;color:${MUTED};">${escapeHtml(opts.intro)}</p>
           </td>
         </tr>
-        <!-- Bulletproof button -->
         <tr>
-          <td style="padding:24px 32px 6px 32px;">
-            <table role="presentation" cellpadding="0" cellspacing="0">
-              <tr>
-                <td align="center" bgcolor="${ACCENT}" style="border-radius:11px;box-shadow:0 1px 0 ${ACCENT_DARK};">
-                  <a href="${url}" target="_blank" style="display:inline-block;padding:13px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:14.5px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:11px;letter-spacing:0.1px;">${escapeHtml(opts.buttonLabel)} &rarr;</a>
-                </td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-        <!-- Fallback link -->
-        <tr>
-          <td style="padding:14px 32px 4px 32px;">
-            <p style="margin:0;font-size:12px;line-height:1.55;color:${MUTED};">Button not working? Paste this into your browser:</p>
-            <p style="margin:5px 0 0 0;font-size:12px;line-height:1.55;word-break:break-all;"><a href="${url}" target="_blank" style="color:${ACCENT};text-decoration:none;">${url}</a></p>
+          <td style="padding:18px 32px 8px 32px;">
+            <p style="margin:0;padding:14px;background:${BG};border-radius:8px;font-family:monospace;font-size:16px;word-break:break-all;">${escapeHtml(opts.code)}</p>
           </td>
         </tr>
         <!-- Security note -->
@@ -174,15 +157,15 @@ function shell(opts: {
 </html>`;
 }
 
-export function verifyEmailBody(link: string): { text: string; html: string } {
+export function verifyEmailBody(code: string): { text: string; html: string } {
   return {
     text: `Welcome to Ravible.
 
-Confirm your email so your friends can find you and your account is fully activated:
+Open the Ravible app, choose Enter email verification code, and paste this code:
 
-${link}
+${code}
 
-This link is single-use and expires in 24 hours.
+This code is single-use and expires in 24 hours.
 
 If you didn't sign up for Ravible, someone typed your address by mistake — you can safely ignore this email.
 
@@ -191,26 +174,25 @@ If you didn't sign up for Ravible, someone typed your address by mistake — you
       preheader: "Confirm your email to finish setting up your Ravible account.",
       heading: "Confirm your email",
       intro:
-        "Welcome to Ravible. Tap the button below to confirm your address and finish setting up your account.",
-      buttonLabel: "Confirm email",
-      url: link,
+        "Open the Ravible app, choose Enter email verification code, and paste the code below.",
+      code,
       security:
-        "This link is single-use and expires in 24 hours. If you didn't sign up for Ravible, you can safely ignore this email — the account isn't active until this step is done.",
+        "This code is single-use and expires in 24 hours. If you didn't sign up for Ravible, you can safely ignore this email — the account isn't active until this step is done.",
       footnote:
         "Sent to activate your Ravible account. This is a transactional email, so it isn't part of any mailing list.",
     }),
   };
 }
 
-export function resetPasswordBody(link: string): { text: string; html: string } {
+export function resetPasswordBody(code: string): { text: string; html: string } {
   return {
     text: `A password reset was requested for your Ravible account.
 
-Set a new password by opening this link:
+Open Forgot password in the Ravible app, choose I already have a reset code, and paste this code:
 
-${link}
+${code}
 
-This link is single-use and expires in 30 minutes.
+This code is single-use and expires in 30 minutes.
 
 If you didn't request a reset, someone typed your address by mistake — you don't have to do anything, and your current password still works.
 
@@ -219,11 +201,10 @@ If you didn't request a reset, someone typed your address by mistake — you don
       preheader: "Reset your Ravible password.",
       heading: "Reset your password",
       intro:
-        "We got a request to reset the password for your Ravible account. Tap below to choose a new one.",
-      buttonLabel: "Reset password",
-      url: link,
+        "Open Forgot password in the Ravible app, choose I already have a reset code, and paste the code below.",
+      code,
       security:
-        "This link is single-use and expires in 30 minutes. If you didn't ask for a reset, you can ignore this — your password won't change until you open the link and set a new one.",
+        "This code is single-use and expires in 30 minutes. If you didn't ask for a reset, you can ignore this — your password won't change until you enter the code and set a new one.",
       footnote:
         "Sent because someone entered this address on the Ravible password-reset page. This is a transactional email.",
     }),

@@ -125,6 +125,7 @@ export async function proxyJson<T>(
       ALPNProtocols: ["http/1.1"],
       servername: u.hostname,
       timeout: timeoutMs,
+      signal: AbortSignal.timeout(timeoutMs),
     } as https.RequestOptions;
 
     let settled = false;
@@ -157,7 +158,7 @@ export async function proxyJson<T>(
       finish(null);
     });
     req.on("error", (e) => {
-      console.warn("[proxy-fetch] proxied failed", url, e.message);
+      if (e.name !== "AbortError") console.warn("[proxy-fetch] proxied failed", url, e.message);
       finish(null);
     });
     req.end();

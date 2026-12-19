@@ -8,7 +8,7 @@ import { and, eq, ilike, or, sql } from "drizzle-orm";
 import { normalizeSearchText } from "@/lib/search-normalize";
 import { currentUser } from "@/lib/auth/user";
 import { buildStreamUrl } from "@/lib/stream-url";
-import { proxyJson } from "@/lib/proxy-fetch";
+import { searchDatabase, searchProvider } from "@/lib/search-work";
 
 /**
  * Spotify-shaped search — one request per query, several parallel iTunes
@@ -23,8 +23,7 @@ import { proxyJson } from "@/lib/proxy-fetch";
  * everything, then an exact-title album, then the top song. This mirrors
  * the "Top result" tile Spotify puts on the left of a search page.
  *
- * Response is cached at the edge with a short TTL so back-to-back
- * keystrokes on the same debounced term don't re-hit iTunes.
+ * The upstream catalogue is shared, but local playlist results can be personal.
  */
 
 type ItSong = {
@@ -126,26 +125,8 @@ async function itunesFetch<T>(entity: string, term: string, limit: number): Prom
   url.searchParams.set("media", "music");
   url.searchParams.set("entity", entity);
   url.searchParams.set("limit", String(limit));
-  const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), 6000);
-  try {
-    const res = await fetch(url.toString(), {
-      cache: "no-store",
-      signal: ac.signal,
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "RavibleMusic/1.0 (+https://ravible.local)",
-      },
-    });
-    if (!res.ok) return [];
-    const body = (await res.json()) as { results: T[] };
-    return body.results ?? [];
-  } catch (e) {
-    console.warn("[/api/search] iTunes", entity, "failed:", (e as Error).message);
-    return [];
-  } finally {
-    clearTimeout(t);
-  }
+  const body = await searchProvider<{ results: T[] }>(url);
+  return body?.results ?? [];
 }
 
 /**
@@ -186,14 +167,11 @@ function deezerToSong(t: DzTrack): Song | null {
 }
 
 async function deezerSongSearch(term: string, limit: number): Promise<Song[]> {
-  const url = `https://api.deezer.com/search/track?q=${encodeURIComponent(term)}&limit=${limit}`;
-  try {
-    const body = await proxyJson<{ data?: DzTrack[] }>(url, { timeoutMs: 5000 });
-    return (body?.data ?? []).map(deezerToSong).filter((s): s is Song => !!s);
-  } catch (e) {
-    console.warn("[/api/search] Deezer failed:", (e as Error).message);
-    return [];
-  }
+  const url = new URL("https://api.deezer.com/search/track");
+  url.searchParams.set("q", term);
+  url.searchParams.set("limit", String(limit));
+  const body = await searchProvider<{ data?: DzTrack[] }>(url);
+  return (body?.data ?? []).map(deezerToSong).filter((s): s is Song => !!s);
 }
 
 /** Persian/Arabic script in the query → the user most likely wants Persian music. */
@@ -474,7 +452,6 @@ export async function GET(req: NextRequest) {
   const rl = await rateLimit(`search:${ip}`, rateLimits.search.max, rateLimits.search.windowMs);
   if (!rl.ok) return err(429, "rate_limited");
 
-  const user = await currentUser().catch(() => null);
   const term = q || CURATED_FALLBACK[Math.floor(Math.random() * CURATED_FALLBACK.length)];
 
   // Fan out to three iTunes entity types in parallel. If any one times out
@@ -497,9 +474,12 @@ export async function GET(req: NextRequest) {
     wantSongs ? itunesFetch<ItSong>("song", term, filter === "songs" ? 40 : 12) : Promise.resolve([]),
     wantArtists ? itunesFetch<ItArtist>("musicArtist", term, filter === "artists" ? 30 : 8) : Promise.resolve([]),
     wantAlbums ? itunesFetch<ItAlbum>("album", term, filter === "albums" ? 24 : 8) : Promise.resolve([]),
-    wantSongs ? localTrackSearch(normTerm, filter === "songs" ? 30 : 8) : Promise.resolve([] as LocalTrackRow[]),
-    wantPlaylists ? localPlaylistSearch(normTerm, filter === "playlists" ? 24 : 8, user?.id ?? null) : Promise.resolve([] as SearchPlaylist[]),
-    wantSongs && normTerm.length >= 3 ? lyricsFtsSearch(normTerm, 6) : Promise.resolve([] as LyricMatch[]),
+    wantSongs ? searchDatabase(() => localTrackSearch(normTerm, filter === "songs" ? 30 : 8), []) : [],
+    wantPlaylists ? searchDatabase(async () => {
+      const user = await currentUser().catch(() => null);
+      return localPlaylistSearch(normTerm, filter === "playlists" ? 24 : 8, user?.id ?? null);
+    }, []) : [],
+    wantSongs && normTerm.length >= 3 ? searchDatabase(() => lyricsFtsSearch(normTerm, 6), []) : [],
     wantPodcasts ? itunesFetch<ItPodcast>("podcast", term, filter === "podcasts" ? 30 : 8) : Promise.resolve([]),
     wantSongs && q ? deezerSongSearch(term, filter === "songs" ? 40 : 12) : Promise.resolve([] as Song[]),
   ]);
@@ -580,7 +560,7 @@ export async function GET(req: NextRequest) {
   });
   res.headers.set(
     "Cache-Control",
-    "public, max-age=60, s-maxage=300, stale-while-revalidate=3600",
+    "private, no-store",
   );
   return res;
 }

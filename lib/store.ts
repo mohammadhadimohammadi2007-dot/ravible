@@ -82,6 +82,7 @@ const REFILL_BATCH = 12;
 export type RepeatMode = "off" | "all" | "one";
 
 type PlayerState = {
+  roomTrackId: string | null;
   currentId: string;
   isPlaying: boolean;
   /**
@@ -224,6 +225,7 @@ type PlayerState = {
 export const usePlayer = create<PlayerState>()(
   persist(
     (set, get) => ({
+  roomTrackId: null,
   currentId: SONGS[0].id,
   isPlaying: false,
   isLoading: false,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { gradientFromSeed, hashString, cn, firstGlyph } from "@/lib/utils";
+import { gradientFromSeed, hashString, cn, firstGlyph, proxyImageUrl } from "@/lib/utils";
 
 type Props = {
   seed: string;
@@ -13,7 +13,7 @@ type Props = {
   /**
    * Optional metadata used by the fallback chain when the primary artwork
    * fails to load (or was never supplied). We try, in order:
-   *   1. artworkUrl                                       (as-is)
+ *   1. artworkUrl through the artwork proxy, then its original URL
    *   2. /api/cover?album=<album>&artist=<artist>         (album cover)
    *   3. /api/cover?artist=<artist>                       (artist cover)
    *   4. deterministic gradient (existing fallback)
@@ -54,7 +54,11 @@ export function CoverArt({
   // Recomputed whenever the inputs change so a track switch doesn't inherit
   // the previous item's failure state.
   const chain: string[] = [];
-  if (artworkUrl) chain.push(artworkUrl);
+  if (artworkUrl) {
+    const proxied = proxyImageUrl(artworkUrl);
+    if (proxied && proxied !== artworkUrl) chain.push(proxied);
+    chain.push(artworkUrl);
+  }
   if (artist && album) {
     chain.push(
       `/api/cover?album=${encodeURIComponent(album)}&artist=${encodeURIComponent(artist)}`,
@@ -64,6 +68,7 @@ export function CoverArt({
 
   const chainKey = chain.join("|");
   const [index, setIndex] = useState(0);
+  const [loadedUrl, setLoadedUrl] = useState<string>();
   useEffect(() => {
     // Chain composition changed (new track, new inputs) — reset to the
     // top of the chain. Without this a fresh row would inherit the
@@ -72,37 +77,6 @@ export function CoverArt({
   }, [chainKey]);
 
   const currentUrl = chain[index];
-
-  if (currentUrl) {
-    // No inset white ring or white fallback bg here — on high-contrast
-    // artwork (bright green "INDIE" covers over dark cards) the 1px
-    // ring rendered as a bright halo on the cover's LEFT edge in
-    // Chromium/Windows, which read as an unintended "light" bleed.
-    return (
-      <div
-        className={cn("relative overflow-hidden bg-ink-900", box, rounded, className)}
-        style={dim}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          key={currentUrl}
-          src={currentUrl}
-          alt={title ?? seed}
-          width={size}
-          height={size}
-          loading="lazy"
-          className="h-full w-full object-cover"
-          referrerPolicy="no-referrer"
-          onError={() => {
-            // Advance to the next fallback URL. When we run off the end,
-            // component re-renders with `currentUrl === undefined` and
-            // falls through to the gradient branch below.
-            setIndex((i) => i + 1);
-          }}
-        />
-      </div>
-    );
-  }
 
   const [a, b, c] = gradientFromSeed(seed);
   const h = hashString(seed);
@@ -135,11 +109,33 @@ export function CoverArt({
         <circle cx="50" cy="50" r="18" fill="none" stroke="white" strokeOpacity="0.12" strokeWidth="0.3" />
       </svg>
       <span
+        aria-hidden
         className="absolute left-3 bottom-2 font-display font-semibold text-white/85 leading-none"
         style={{ fontSize: size * 0.28 }}
       >
         {initial}
       </span>
+      {currentUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={currentUrl}
+          ref={image => {
+            if (image?.complete && image.naturalWidth > 0) setLoadedUrl(currentUrl);
+          }}
+          src={currentUrl}
+          alt=""
+          width={size}
+          height={size}
+          loading="lazy"
+          className={cn("absolute inset-0 h-full w-full object-cover", loadedUrl !== currentUrl && "opacity-0")}
+          referrerPolicy="no-referrer"
+          onLoad={() => setLoadedUrl(currentUrl)}
+          onError={() => {
+            setLoadedUrl(undefined);
+            setIndex((value) => value + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

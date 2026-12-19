@@ -33,13 +33,6 @@ type Sock = Socket<ClientToServer, ServerToClient, InterServerEvents, SocketData
 let ioSingleton: IO | null = null;
 
 /**
- * In-memory per-room flags that don't need to survive server restarts. Loop
- * is a "sit here and vibe" host toggle — a fresh boot resetting it to false
- * is a fine default.
- */
-const roomLoop = new Map<string, boolean>();
-
-/**
  * How often we re-check every connected socket's session against the DB.
  * A session revoked by logout or a password reset must not keep its realtime
  * privileges until the client happens to disconnect.
@@ -517,39 +510,31 @@ export async function attachSocketServer(httpServer: HttpServer): Promise<IO> {
 
     socket.on("playback:toggle", async (roomId, isPlaying) => {
       const room = await requireHost(socket, roomId);
-      if (!room) return;
+      if (!room || typeof isPlaying !== "boolean" || room.isPlaying === isPlaying
+          || !room.nowPlayingTrackId) return;
+      const now = new Date();
       await db
         .update(tables.rooms)
-        .set({ isPlaying: !!isPlaying, playbackStartedAt: new Date() })
-        .where(eq(tables.rooms.id, room.id));
+        .set({ isPlaying, playbackPositionMs: roomPosition(room, now.getTime()), playbackStartedAt: now })
+        .where(and(eq(tables.rooms.id, room.id), eq(tables.rooms.isPlaying, room.isPlaying),
+          eq(tables.rooms.nowPlayingTrackId, room.nowPlayingTrackId),
+          sql`date_trunc('milliseconds', ${tables.rooms.playbackStartedAt})
+            IS NOT DISTINCT FROM ${room.playbackStartedAt?.toISOString() ?? null}::timestamptz`));
       const playback = await getPlayback(room.id);
       io.to(room.id).emit("playback:tick", { roomId: room.id, playback });
     });
 
-    socket.on("playback:next", async (roomId) => {
+    socket.on("playback:next", async (roomId, expectedKey) => {
       const room = await requireHost(socket, roomId);
-      if (!room) return;
-
-      // Loop takes priority — reset the current track to position 0 instead
-      // of consuming a queue slot.
-      if (roomLoop.get(room.id)) {
-        await db
-          .update(tables.rooms)
-          .set({ playbackPositionMs: 0, playbackStartedAt: new Date(), isPlaying: true })
-          .where(eq(tables.rooms.id, room.id));
-        io.to(room.id).emit("playback:tick", { roomId: room.id, playback: await getPlayback(room.id) });
-        return;
-      }
-
-      await advanceQueue(room.id);
-      io.to(room.id).emit("playback:tick", { roomId: room.id, playback: await getPlayback(room.id) });
-      io.to(room.id).emit("queue:updated", { roomId: room.id, queue: await getQueue(room.id) });
+      if (!room || typeof expectedKey !== "string") return;
+      await advanceAndBroadcast(io, room.id, expectedKey, false);
     });
 
     socket.on("playback:loop", async (roomId, loop) => {
       const room = await requireHost(socket, roomId);
       if (!room) return;
-      roomLoop.set(room.id, !!loop);
+      if (typeof loop !== "boolean") return;
+      await db.update(tables.rooms).set({ playbackLoop: loop }).where(eq(tables.rooms.id, room.id));
       io.to(room.id).emit("playback:tick", { roomId: room.id, playback: await getPlayback(room.id) });
     });
 
@@ -724,6 +709,33 @@ export async function attachSocketServer(httpServer: HttpServer): Promise<IO> {
   }, 5 * 60 * 1000);
   janitorInterval.unref?.();
 
+  let sweepingPlayback = false;
+  const playbackInterval = setInterval(async () => {
+    if (sweepingPlayback) return;
+    sweepingPlayback = true;
+    try {
+      const due = await db.select({
+        id: tables.rooms.id,
+        nowPlayingTrackId: tables.rooms.nowPlayingTrackId,
+        playbackStartedAt: tables.rooms.playbackStartedAt,
+      }).from(tables.rooms)
+        .innerJoin(tables.tracks, eq(tables.rooms.nowPlayingTrackId, tables.tracks.id))
+        .where(sql`${tables.rooms.isPlaying} AND ${tables.tracks.durationMs} > 0
+          AND ${tables.rooms.playbackStartedAt} <= now() -
+          (${tables.tracks.durationMs} - ${tables.rooms.playbackPositionMs}) * interval '1 millisecond'`)
+        .limit(100);
+      for (const room of due) {
+        const key = roomPlaybackKey(room);
+        if (key) await advanceAndBroadcast(io, room.id, key, true);
+      }
+    } catch (error) {
+      console.warn("[socket] playback sweep failed:", (error as Error).message);
+    } finally {
+      sweepingPlayback = false;
+    }
+  }, 1000);
+  playbackInterval.unref?.();
+
   // Session-revocation sweep. Handshake auth is a point-in-time check; without
   // this, a socket opened before a logout / password reset keeps full realtime
   // access for as long as it stays connected.
@@ -866,9 +878,44 @@ function sanitizeQueuePayload(p: QueueAddPayload | undefined | null) {
  * Pop the next approved track and make it now-playing, atomically. Two hosts'
  * clients firing end-of-track at the same moment must not consume two entries.
  */
-async function advanceQueue(roomId: string) {
+type RoomClock = Pick<typeof tables.rooms.$inferSelect, "nowPlayingTrackId" | "playbackStartedAt">;
+
+function roomPlaybackKey(room: RoomClock): string | null {
+  return room.nowPlayingTrackId ? `${room.nowPlayingTrackId}:${room.playbackStartedAt?.getTime() ?? 0}` : null;
+}
+
+function roomPosition(room: RoomClock & { playbackPositionMs: number; isPlaying: boolean }, now: number) {
+  const elapsed = room.isPlaying && room.playbackStartedAt ? now - room.playbackStartedAt.getTime() : 0;
+  return room.playbackPositionMs + Math.max(0, elapsed);
+}
+
+async function advanceAndBroadcast(io: IO, roomId: string, expectedKey: string, onlyIfEnded: boolean) {
+  const advanced = await advanceQueue(roomId, expectedKey, onlyIfEnded);
+  if (!advanced) return;
+  io.to(roomId).emit("playback:tick", { roomId, playback: await getPlayback(roomId) });
+  if (advanced === "queue") {
+    io.to(roomId).emit("queue:updated", { roomId, queue: await getQueue(roomId) });
+  }
+}
+
+async function advanceQueue(roomId: string, expectedKey: string, onlyIfEnded: boolean) {
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT id FROM ${tables.rooms} WHERE id = ${roomId} FOR UPDATE`);
+    const room = await tx.query.rooms.findFirst({
+      where: eq(tables.rooms.id, roomId),
+      with: { nowPlaying: true },
+    });
+    if (!room || roomPlaybackKey(room) !== expectedKey) return null;
+    const now = Date.now();
+    if (onlyIfEnded && (!room.isPlaying || !room.nowPlaying?.durationMs
+        || roomPosition(room, now) < room.nowPlaying.durationMs)) return null;
+    const started = new Date(Math.max(now, (room.playbackStartedAt?.getTime() ?? 0) + 1));
+    if (room.playbackLoop) {
+      await tx.update(tables.rooms)
+        .set({ playbackPositionMs: 0, playbackStartedAt: started, isPlaying: true })
+        .where(eq(tables.rooms.id, roomId));
+      return "loop";
+    }
     const [next] = await tx
       .select()
       .from(tables.roomQueue)
@@ -879,9 +926,9 @@ async function advanceQueue(roomId: string) {
     if (!next) {
       await tx
         .update(tables.rooms)
-        .set({ nowPlayingTrackId: null, isPlaying: false, playbackPositionMs: 0 })
+        .set({ nowPlayingTrackId: null, isPlaying: false, playbackPositionMs: 0, playbackStartedAt: null })
         .where(eq(tables.rooms.id, roomId));
-      return null;
+      return "queue";
     }
 
     await tx
@@ -892,11 +939,11 @@ async function advanceQueue(roomId: string) {
       .set({
         nowPlayingTrackId: next.trackId,
         playbackPositionMs: 0,
-        playbackStartedAt: new Date(),
+        playbackStartedAt: started,
         isPlaying: true,
       })
       .where(eq(tables.rooms.id, roomId));
-    return next;
+    return "queue";
   });
 }
 
@@ -1019,14 +1066,14 @@ async function getPlayback(roomId: string): Promise<PlaybackState> {
     where: eq(tables.rooms.id, roomId),
     with: { nowPlaying: true },
   });
-  const started = room?.playbackStartedAt?.getTime() ?? Date.now();
-  const elapsedSince = room?.isPlaying ? Date.now() - started : 0;
+  const now = Date.now();
   return {
     track: room?.nowPlaying ? trackMetaFromRow(room.nowPlaying) : null,
-    positionMs: (room?.playbackPositionMs ?? 0) + elapsedSince,
-    serverTime: Date.now(),
+    positionMs: room ? roomPosition(room, now) : 0,
+    serverTime: now,
+    playbackKey: room ? roomPlaybackKey(room) : null,
     isPlaying: room?.isPlaying ?? false,
-    loop: roomLoop.get(roomId) ?? false,
+    loop: room?.playbackLoop ?? false,
   };
 }
 

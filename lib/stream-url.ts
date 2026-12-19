@@ -1,5 +1,5 @@
 /**
- * Build the `/api/tracks/stream` URL for a song.
+ * Build the resolver URL that redirects playback to the selected provider.
  *
  * Always pass the canonical fields when you have them: `title`, `artist`
  * and `d` (duration in seconds) let the resolver score YouTube results and
@@ -22,4 +22,17 @@ export function buildStreamUrl(s: {
     `&artist=${encodeURIComponent(s.artist)}` +
     (d ? `&d=${d}` : "")
   );
+}
+
+export function isCellular(): boolean {
+  if (typeof navigator === "undefined") return false;
+  type Connection = { effectiveType?: string; type?: string };
+  const browser = navigator as Navigator & {
+    connection?: Connection;
+    mozConnection?: Connection;
+    webkitConnection?: Connection;
+  };
+  const connection = browser.connection ?? browser.mozConnection ?? browser.webkitConnection;
+  return connection?.type === "cellular" ||
+    ["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "");
 }

@@ -1,42 +1,14 @@
-﻿"use client";
+"use client";
 
 import { Play, Heart, Plus, Pause } from "lucide-react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
-import { useCallback } from "react";
 import { CoverArt } from "@/components/cover-art";
 import { formatTime, cn, slugify, splitArtists } from "@/lib/utils";
 import { usePlayer, useToasts } from "@/lib/store";
 import { useSession } from "@/components/session-provider";
 import type { Song } from "@/lib/mock-data";
 import { AddToPlaylistButton } from "@/components/add-to-playlist";
-
-/**
- * Fire a byte-0 GET at /api/tracks/stream on first hover of a song card.
- * That's enough to make the server run yt-dlp / audius resolve and memoise
- * the direct URL — when the user actually clicks play a moment later, the
- * request skips the ~1–2 s resolve step and starts streaming from the CDN
- * almost immediately. We abort quickly to avoid downloading the whole
- * track for songs the user only hovered.
- *
- * Dedupe cache is module-level so a long browsing session doesn't re-warm
- * the same URL every time a virtualised list re-mounts the card. Old code
- * kept the Set inside the hook, which meant every re-mount had a fresh
- * empty Set and would happily hit the server again.
- */
-const prefetchedStreams = new Set<string>();
-
-function usePrefetchStream(streamUrl: string | undefined) {
-  return useCallback(() => {
-    if (!streamUrl || prefetchedStreams.has(streamUrl)) return;
-    prefetchedStreams.add(streamUrl);
-    const ac = new AbortController();
-    // Range: bytes=0-0 → just prods the server to resolve + memoise the URL,
-    // no full-file cache pass. Kill the request after 3 s no matter what.
-    fetch(streamUrl, { signal: ac.signal, headers: { Range: "bytes=0-0" } }).catch(() => {});
-    setTimeout(() => ac.abort(), 3000);
-  }, [streamUrl]);
-}
 
 /**
  * Placeholders that have been standing in for a genre.
@@ -109,7 +81,6 @@ export function SongCard({
   const router = useRouter();
   const pathname = usePathname();
   const { user, waitForSession } = useSession();
-  const prefetch = usePrefetchStream(song.streamUrl);
 
   // Every action gates through this — guests get bounced to /sign-in with a
   // `next` param that returns them to where they were, so a friend clicking
@@ -167,8 +138,6 @@ export function SongCard({
     // min-content, which is larger than the viewport on narrow phones and
     // pushes horizontal scroll. Explicit `min-w-0` overrides that default.
     <div
-      onMouseEnter={prefetch}
-      onTouchStart={prefetch}
       className={cn(
         compact
           ? "group relative rounded-xl px-2 py-1.5 flex items-center gap-3 transition-colors min-w-0 w-full"

@@ -6,7 +6,6 @@ import { sendMail, verifyEmailBody } from "@/lib/auth/mailer";
 import { verifyCsrf } from "@/lib/auth/csrf";
 import { rateLimit, rateLimits } from "@/lib/auth/rate-limit";
 import { emailSchema } from "@/lib/validation";
-import { env } from "@/lib/env";
 import { audit } from "@/lib/audit";
 import { clientIp, err, json } from "@/lib/http";
 
@@ -42,11 +41,10 @@ export async function POST(req: NextRequest) {
   }
 
   const token = await createToken(user.id, "email", 60 * 24);
-  const link = `${env.APP_URL}/verify?token=${token}`;
   await sendMail({
     to: user.email,
     subject: "Confirm your Ravible email",
-    ...verifyEmailBody(link),
+    ...verifyEmailBody(token),
   });
   await audit("auth.email.resend", { userId: user.id, ip });
 

@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS "track_lyrics" (
   ) STORED
 );
 
+-- A schema created with db:push may already have the base table.
+ALTER TABLE "track_lyrics" ADD COLUMN IF NOT EXISTS "lyrics_tsv" tsvector
+  GENERATED ALWAYS AS (to_tsvector('simple', COALESCE("lyrics_text", ''))) STORED;
+
 -- GIN index on the tsvector — the only reason this table exists.
 CREATE INDEX IF NOT EXISTS "track_lyrics_tsv_idx"
   ON "track_lyrics"

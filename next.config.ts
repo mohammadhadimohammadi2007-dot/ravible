@@ -1,12 +1,15 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  distDir: process.env.RAVIBLE_LOCAL_BUILD === "1" ? ".next-local" : ".next",
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
+  devIndicators: false,
   productionBrowserSourceMaps: false,
 
   experimental: {
+    ...(process.env.RAVIBLE_LOCAL_BUILD === "1" ? { cpus: 2 } : {}),
     // Tree-shakes barrel imports for these packages at build time. Without
     // it, `import { Play } from "lucide-react"` drags the whole icon set;
     // with it, only Play lands in the bundle. Same story for framer-motion

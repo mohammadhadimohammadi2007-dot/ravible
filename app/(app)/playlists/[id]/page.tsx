@@ -23,6 +23,7 @@ import { EditPlaylistDialog } from "@/components/edit-playlist-dialog";
 import { SuggestedSongs } from "@/components/suggested-songs";
 import { SongCard } from "@/components/song-card";
 import { playlistTitle } from "@/lib/utils";
+import { usePrewarm } from "@/lib/hooks/use-prewarm";
 
 type PlaylistDetail = {
   id: string;
@@ -47,6 +48,7 @@ export default function PlaylistDetailPage() {
   const router = useRouter();
   const { user } = useSession();
   const [pl, setPl] = useState<PlaylistDetail | null>(null);
+  usePrewarm(pl?.tracks);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyDelete, setBusyDelete] = useState(false);

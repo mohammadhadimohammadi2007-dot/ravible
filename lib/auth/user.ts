@@ -121,7 +121,6 @@ export async function registerUser(input: {
     .returning();
 
   const token = await createToken(user.id, "email", 60 * 24);
-  const link = `${env.APP_URL}/verify?token=${token}`;
   // The account row already exists at this point. Letting an SMTP failure
   // throw turned the response into a 500, and the retry then hit
   // `email_taken` — an account the user could neither confirm nor re-create.
@@ -131,7 +130,7 @@ export async function registerUser(input: {
     await sendMail({
       to: user.email,
       subject: "Confirm your Ravible email",
-      ...verifyEmailBody(link),
+      ...verifyEmailBody(token),
     });
   } catch {
     mailSent = false; // already logged by sendMail
@@ -482,11 +481,10 @@ export async function requestPasswordReset(email: string): Promise<void> {
   // several simultaneously-valid reset tokens.
   await revokeTokens(user.id, "reset");
   const token = await createToken(user.id, "reset", 30);
-  const link = `${env.APP_URL}/reset?token=${token}`;
   await sendMail({
     to: user.email,
     subject: "Reset your Ravible password",
-    ...resetPasswordBody(link),
+    ...resetPasswordBody(token),
   });
   await audit("auth.password.reset.requested", { userId: user.id });
 }

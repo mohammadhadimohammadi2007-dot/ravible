@@ -5,6 +5,7 @@ import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, Mailbox } from "lucide-react";
 import { api, type ApiError } from "@/lib/api-client";
+import { EmailCodeForm } from "@/components/email-code-form";
 import { AuthCallout } from "@/components/auth-callout";
 import { messageForError, type AuthMessage } from "@/lib/auth-messages";
 import { ratePasswordStrength, StrengthBar } from "@/components/password-strength";
@@ -24,11 +25,11 @@ export default function ResetPage() {
 
 function ResetPageInner() {
   const params = useSearchParams();
-  const token = params.get("token");
-  return token ? <ConfirmReset token={token} /> : <RequestReset />;
+  const [token, setToken] = useState(params.get("token"));
+  return token ? <ConfirmReset token={token} /> : <RequestReset onCode={setToken} />;
 }
 
-function RequestReset() {
+function RequestReset({ onCode }: { onCode: (code: string) => void }) {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<AuthMessage | null>(null);
@@ -65,8 +66,9 @@ function RequestReset() {
         <p className="mt-2 text-[13.5px] text-pearl-400 max-w-sm mx-auto">
           If a Ravible account exists for{" "}
           <span className="text-pearl-100 font-medium break-all">{sent}</span>, we sent it
-          a reset link. Follow the link within 30 minutes.
+          a reset code. Enter it within 30 minutes.
         </p>
+        <EmailCodeForm onCode={onCode} />
         <div className="mt-6 mx-auto max-w-sm rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3 text-left text-[12px] text-pearl-400 space-y-1.5">
           <div>&middot; The email arrives from Ravible within a minute.</div>
           <div>&middot; It often lands in the spam or promotions folder — check there first.</div>
@@ -97,7 +99,7 @@ function RequestReset() {
         <br /> No trouble.
       </h1>
       <p className="mt-1.5 text-[13.5px] text-pearl-400">
-        Type the email you signed up with. We&apos;ll send a link to set a new password.
+        Type the email you signed up with. We&apos;ll send a code to set a new password.
       </p>
 
       <form onSubmit={submit} className="mt-8 space-y-3" noValidate>
@@ -133,10 +135,14 @@ function RequestReset() {
               Sending…
             </>
           ) : (
-            "Send reset link"
+            "Send reset code"
           )}
         </button>
       </form>
+      <details className="mt-5 text-sm text-pearl-300">
+        <summary className="cursor-pointer">I already have a reset code</summary>
+        <EmailCodeForm onCode={onCode} />
+      </details>
       <div className="divider my-6" />
       <p className="text-[12.5px] text-pearl-400 text-center">
         Remembered it?{" "}
@@ -174,8 +180,8 @@ function ConfirmReset({ token }: { token: string }) {
       if (e.code === "invalid_input" || e.status === 400) {
         setMessage({
           tone: "danger",
-          title: "Link is invalid or expired",
-          body: "This reset link may have already been used or timed out (they expire in 30 minutes).",
+          title: "Code is invalid or expired",
+          body: "This reset code may have expired or already been used. Codes are valid for 30 minutes.",
           hint: "Request a new one from the sign-in page.",
         });
       } else {

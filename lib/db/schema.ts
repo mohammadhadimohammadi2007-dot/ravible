@@ -157,6 +157,7 @@ export const rooms = pgTable(
     playbackStartedAt: timestamp("playback_started_at", { withTimezone: true }),
     playbackPositionMs: integer("playback_position_ms").notNull().default(0),
     isPlaying: boolean("is_playing").notNull().default(false),
+    playbackLoop: boolean("playback_loop").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

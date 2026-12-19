@@ -19,6 +19,7 @@ yt-dlp-cookies*
 # ─── Dependencies & build output ──────────────────────────────────────
 node_modules/
 .next/
+.next-local/
 out/
 build/
 dist/
@@ -54,3 +55,6 @@ desktop.ini
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Built with ravible-windows/build.ps1 -Publish before deployment.
+/public/downloads/ravible-windows-x64.zip

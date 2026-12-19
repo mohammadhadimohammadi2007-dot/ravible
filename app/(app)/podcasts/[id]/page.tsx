@@ -59,7 +59,7 @@ function episodeToSong(podcast: PodcastMeta, ep: Episode): Song {
     previewUrl: undefined,
     // Route through our proxy — episode audio hosts are frequently
     // unreachable from Iranian IPs directly.
-    streamUrl: `/api/podcasts/audio?u=${encodeURIComponent(ep.audioUrl)}`,
+    streamUrl: ep.audioUrl.startsWith("https://") ? ep.audioUrl : undefined,
   };
 }
 

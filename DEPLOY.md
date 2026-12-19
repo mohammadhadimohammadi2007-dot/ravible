@@ -322,3 +322,21 @@ aws s3 cp s3://$R2_BUCKET/pg/<file>.sql.gz - --endpoint-url $R2_ENDPOINT \
     psql -U modify -d modify
 docker compose -f docker-compose.prod.yml start web socket
 ```
+
+
+## App downloads and direct playback
+
+Before building the server image, run `ravible-windows/build.ps1 -Publish`
+from this checkout with PowerShell 7. The public download page serves the
+existing Android APK and the Windows ZIP from `public/downloads`. Confirm
+both download URLs return 200 before switching production traffic.
+
+The installed app identifies itself with the `RavibleApp/<version>`
+user-agent marker. Browser UI requests go to `/download`. Accounts and
+rooms still use the existing server API and Socket.IO.
+
+Test a signed-in device on the intended listener network. The track
+resolver returns a provider URL and audio is requested from that provider
+directly. A successful resolver response does not guarantee playback on a
+different network, since the provider may restrict a signed URL by IP,
+country, or client. Test a late room join and a host seek on two devices.

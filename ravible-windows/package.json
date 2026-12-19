@@ -1,0 +1,14 @@
+{
+  "name": "ravible-windows",
+  "productName": "Ravible",
+  "version": "0.1.0",
+  "description": "Ravible for Windows",
+  "author": "Ravible",
+  "private": true,
+  "main": "main.cjs",
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "resedit": "1.7.2"
+  }
+}

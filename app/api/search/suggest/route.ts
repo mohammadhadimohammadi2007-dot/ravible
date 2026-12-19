@@ -5,6 +5,7 @@ import { rateLimit, rateLimits } from "@/lib/auth/rate-limit";
 import { clientIp, err, json } from "@/lib/http";
 import { normalizeSearchText } from "@/lib/search-normalize";
 import { slugify } from "@/lib/utils";
+import { searchDatabase } from "@/lib/search-work";
 
 /**
  * Live typeahead — one lightweight round trip, no iTunes involvement.
@@ -53,10 +54,11 @@ export async function GET(req: NextRequest) {
   const wildcard = `%${norm}%`;
 
   const [songs, artists, playlists] = await Promise.all([
-    dbTrackSuggest(like, wildcard, 4),
-    dbArtistSuggest(like, wildcard, 3),
-    dbPlaylistSuggest(like, wildcard, 3),
+    searchDatabase<Suggest[] | null>(() => dbTrackSuggest(like, wildcard, 4), null),
+    searchDatabase<Suggest[] | null>(() => dbArtistSuggest(like, wildcard, 3), null),
+    searchDatabase<Suggest[] | null>(() => dbPlaylistSuggest(like, wildcard, 3), null),
   ]);
+  if (!songs || !artists || !playlists) return err(503, "search_busy");
 
   const out: Suggest[] = [];
   // Interleave: 1 song, 1 artist, 1 playlist, repeat — a mixed dropdown

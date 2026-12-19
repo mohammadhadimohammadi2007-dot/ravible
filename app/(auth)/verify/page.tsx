@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { EmailCodeForm } from "@/components/email-code-form";
 import { api } from "@/lib/api-client";
 
 // See ./reset/page.tsx for context: Next 15 requires useSearchParams under
@@ -20,7 +21,7 @@ type State = "pending" | "ok" | "fail" | "missing";
 
 function VerifyPageInner() {
   const params = useSearchParams();
-  const token = params.get("token");
+  const [token, setToken] = useState(params.get("token"));
   // Distinguishing "no token at all" from "token but rejected" lets us
   // give the missing-token case a copy that says why (link mangled by an
   // email client, or the URL was hand-typed).
@@ -28,6 +29,7 @@ function VerifyPageInner() {
 
   useEffect(() => {
     if (!token) return;
+    setState("pending");
     api("/api/auth/verify-email", {
       method: "POST",
       body: JSON.stringify({ token }),
@@ -73,14 +75,14 @@ function VerifyPageInner() {
             <XCircle size={22} />
           </div>
           <h1 className="mt-5 font-display font-semibold text-pearl-50 text-[32px] leading-tight tracking-tight">
-            This link didn&apos;t work.
+            This code didn&apos;t work.
           </h1>
           <p className="mt-2 text-[13.5px] text-pearl-400 max-w-sm mx-auto">
             It may have expired (they last 24 hours) or already been used.
           </p>
           <p className="mt-2 text-[12.5px] text-pearl-500 max-w-sm mx-auto">
             Try signing in — if the account is still unconfirmed, we&apos;ll offer to send
-            a fresh link.
+            a fresh code.
           </p>
           <Link href="/sign-in" className="btn btn-primary text-[12.5px] mt-6 inline-flex">
             Go to sign in
@@ -93,12 +95,12 @@ function VerifyPageInner() {
             <XCircle size={22} />
           </div>
           <h1 className="mt-5 font-display font-semibold text-pearl-50 text-[32px] leading-tight tracking-tight">
-            No token on this link.
+            Confirm your email
           </h1>
           <p className="mt-2 text-[13.5px] text-pearl-400 max-w-sm mx-auto">
-            Your email client may have shortened the URL. Open the message and click the
-            &quot;Confirm email&quot; button again.
+            Paste the code from your Ravible email or paste the confirmation link from an older email.
           </p>
+          <EmailCodeForm onCode={setToken} />
           <Link href="/sign-in" className="btn btn-ghost text-[12.5px] mt-6 inline-flex">
             Back to sign in
           </Link>

@@ -4,7 +4,7 @@
  * A station is defined one of two ways, and `streamUrl` is strongly preferred:
  *
  *   streamUrl  — a plain Icecast/MP3 endpoint. `/api/radio/stream/:id` just
- *                fans the bytes out to listeners. No yt-dlp, no ffmpeg, no
+ *                redirects the app to the station. No yt-dlp, no ffmpeg, no
  *                transcode, and it reaches this host directly: ordinary
  *                internet radio is not blocked here, only Google is.
  *

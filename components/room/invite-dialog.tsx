@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -64,7 +64,7 @@ export function InviteDialog({
         document.body.removeChild(ta);
       }
       setCopied(true);
-      push({ title: "Link copied", detail: "Share it with anyone." });
+      push({ title: "Link copied", detail: "Recipients can paste it into Open a room invite in the Ravible app." });
     } catch {
       push({ title: "Couldn't copy", detail: "Copy the link manually.", kind: "error" });
     }
