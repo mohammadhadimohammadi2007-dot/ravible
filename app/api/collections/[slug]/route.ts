@@ -17,7 +17,7 @@ import type { Song } from "@/lib/mock-data";
  *
  * The assembled list is cached in Redis for 6 hours so a busy shelf doesn't
  * re-query iTunes on every open. Playback still resolves the real stream on
- * click via /api/tracks/stream (yt-dlp → Audius → SoundCloud).
+ * click via /api/tracks/stream (Audius).
  */
 
 export const runtime = "nodejs";

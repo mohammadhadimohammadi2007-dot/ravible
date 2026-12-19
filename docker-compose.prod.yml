@@ -8,9 +8,7 @@
 #   postgres   → 127.0.0.1:5432 on the host (for backup script; NOT public)
 #   redis      → 127.0.0.1:6379 on the host (for CLI ops; NOT public)
 #   lavalink   → 127.0.0.1:2333 on the host
-#   xray       → egress tunnel to the offshore gateway; exposes an HTTP proxy
-#                on the compose network at http://xray:10809 which the web app
-#                uses via AUDIO_PROXY_URL for YouTube fetches.
+#   xray       - optional Telegram bot proxy
 #
 # Volumes:
 #   pg_data          → postgres files
@@ -47,8 +45,6 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      # xray sidecar is on the same compose network at hostname `xray`.
-      AUDIO_PROXY_URL: http://xray:10809
       # Path INSIDE the container. The volume mount below maps this to disk.
       AUDIO_CACHE_DIR: /data/audio-cache
       # Full-track cache on the audio_cache volume. Without this the stream
@@ -63,9 +59,6 @@ services:
       DATABASE_URL: postgres://modify:${POSTGRES_PASSWORD}@postgres:5432/modify
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       LAVALINK_URL: http://lavalink:2333
-      # PO Token provider endpoint (bgutil sidecar); yt-dlp reads this via
-      # --extractor-args youtubepot-bgutilhttp:base_url=$YTDLP_POT_BASE_URL
-      YTDLP_POT_BASE_URL: http://bgutil:4416
     volumes:
       - audio_cache:/data/audio-cache
     depends_on:
@@ -174,12 +167,6 @@ services:
     networks:
       - modify
 
-  # PO Token (Proof of Origin) provider for yt-dlp. Runs Google's Botguard
-  # in a Node.js sandbox and emits short-lived tokens that make our datacenter
-  # yt-dlp calls look legitimate to YouTube. Without this, YouTube throws
-  # "Sign in to confirm you're not a bot" on most videos from datacenter IPs.
-  # The `youtubepot-bgutilhttp` yt-dlp plugin (installed in the web image
-  # via pip) calls http://bgutil:4416/get_pot on each fetch.
   # Telegram bot companion. Runs `tsx scripts/telegram-bot.ts` against the
   # same DB and audio-cache volume as the web app, so uploads land in the
   # exact directory `/api/user-uploads/[hash]` streams from. Telegram
@@ -209,15 +196,6 @@ services:
         condition: service_started
       xray:
         condition: service_started
-    networks:
-      - modify
-
-  bgutil:
-    # Pinned — see the note on the xray service. This one matters more than
-    # most: it executes Google's Botguard code inside our network.
-    image: brainicism/bgutil-ytdlp-pot-provider:1.2.2
-    container_name: modify-bgutil
-    restart: unless-stopped
     networks:
       - modify
 

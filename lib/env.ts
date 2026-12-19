@@ -34,7 +34,7 @@ const schema = z.object({
 
   LAVALINK_URL: z.string().url().optional(),
   LAVALINK_PASSWORD: z.string().optional(),
-  LAVALINK_SEARCH_PREFIX: z.string().default("ytsearch"),
+  LAVALINK_SEARCH_PREFIX: z.string().default("scsearch"),
 
   // Spotify Web API — client-credentials flow. Only needed for playlist
   // import; leave unset and the import endpoint returns 501. Get creds at
@@ -55,10 +55,6 @@ const schema = z.object({
   SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().default("Ravible <no-reply@ravible.local>"),
 
-  AUDIO_BRIDGE_ENABLED: z
-    .string()
-    .default("true")
-    .transform((v) => v === "true"),
 
   // HTTP proxy through which the audio bridge fetches YouTube. In prod on the
   // Iran server this points at the sidecar Xray container that tunnels to the

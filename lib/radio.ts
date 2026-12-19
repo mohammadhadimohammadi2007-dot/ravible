@@ -1,23 +1,4 @@
-/**
- * Radio station catalogue.
- *
- * A station is defined one of two ways, and `streamUrl` is strongly preferred:
- *
- *   streamUrl  — a plain Icecast/MP3 endpoint. `/api/radio/stream/:id` just
- *                redirects the app to the station. No yt-dlp, no ffmpeg, no
- *                transcode, and it reaches this host directly: ordinary
- *                internet radio is not blocked here, only Google is.
- *
- *   youtubeUrl — a 24/7 YouTube live stream. Needs yt-dlp to resolve an HLS
- *                manifest and a per-station ffmpeg to transmux it to MP3.
- *                Fragile by comparison: YouTube's segment fetches are refused
- *                from this host's IP, the video id goes stale whenever the
- *                channel restarts its broadcast, and ffmpeg can't tunnel the
- *                segment requests through an HTTP proxy to work around it.
- *
- * Adding a station: append to STATIONS. Give it a `streamUrl` unless the
- * content genuinely only exists on YouTube.
- */
+/** Curated stations use their published streams. */
 
 export type RadioStation = {
   id: string;
@@ -29,7 +10,6 @@ export type RadioStation = {
    */
   streamUrl?: string;
   /** YouTube URL — must be a 24/7 live stream, not a normal video. */
-  youtubeUrl?: string;
   /**
    * Who runs the upstream station. Shown in the UI: these services publish
    * their endpoints for third-party players on the understanding that they

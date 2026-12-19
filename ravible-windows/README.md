@@ -22,11 +22,7 @@ changing it.
 }
 ```
 
-The Windows app looks for a matching full-length Audius track on the device.
-If there is no match, it uses bundled yt-dlp and Deno to find YouTube audio.
-Chromium requests the audio directly from the selected provider. To save a
-track when the provider offers a download, use **Ravible → Download current
-track** or **Ctrl+Shift+S**.
-
-The optional proxy applies to Chromium requests for the listed hosts.
-The local yt-dlp process uses its own network connection.
+The Windows app checks the public Audius catalog for a matching full-length
+track. Use **Ravible → Download current track** or **Ctrl+Shift+S** when Audius
+marks the track as downloadable and no access condition applies. The optional
+proxy applies to Chromium requests for the listed hosts.

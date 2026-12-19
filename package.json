@@ -19,14 +19,11 @@
     "dm:prune": "tsx --env-file=.env.local scripts/dm-prune.ts",
     "badges:migrate": "tsx --env-file=.env.local scripts/migrate-badges.ts",
     "artists:refresh": "tsx --env-file=.env.local scripts/artists-refresh.ts",
-    "match:backfill": "tsx --env-file=.env.local scripts/match-backfill.ts",
-    "silence:backfill": "tsx --env-file=.env.local scripts/silence-backfill.ts",
     "lyrics:backfill": "tsx --env-file=.env.local scripts/lyrics-backfill.ts",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down"
   },
   "dependencies": {
-    "@distube/ytdl-core": "^4.16.12",
     "@node-rs/argon2": "^2.0.2",
     "@paralleldrive/cuid2": "^2.2.2",
     "@radix-ui/react-dialog": "^1.1.4",
@@ -55,7 +52,6 @@
     "undici": "^6.28.1",
     "ws": "^8.18.0",
     "youtube-sr": "^4.3.12",
-    "youtubei.js": "^18.0.0",
     "zod": "^3.24.1",
     "zustand": "^5.0.2"
   },

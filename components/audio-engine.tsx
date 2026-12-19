@@ -48,7 +48,7 @@ export function AudioEngine() {
     ? currentTrack?.streamUrl : undefined;
   const currentTrackId = currentTrack?.id;
   // The next few tracks to warm, not just one. A cold resolve costs ~8 s on
-  // the server (yt-dlp through the offshore gateway), so a single-track
+  // the provider, so a single-track
   // lookahead only covers the listener who never skips. Warming a short
   // window means the usual "play, skip, skip" still lands on prepared URLs.
   // Joined into a string so the effect below has a stable primitive dep.

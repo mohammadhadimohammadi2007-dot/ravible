@@ -10,7 +10,7 @@ export type Song = {
    *  "1:45" total while the progress bar walked past it — that bug is
    *  what makes `resolvedDurationSec` load-bearing UI state. */
   durationSec: number;
-  /** Real audio duration from the upstream extractor (yt-dlp / SC / …).
+  /** Real audio duration from the upstream extractor (the media provider).
    *  Populated on `loadedmetadata` from the primary `<audio>` element,
    *  optionally seeded by the server via the `X-Ravible-Duration`
    *  response header. Absent for tracks that never finished loading. */

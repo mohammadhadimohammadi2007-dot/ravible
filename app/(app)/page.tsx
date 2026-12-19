@@ -51,7 +51,7 @@ type Vibe = {
  * row lands on these when the listener has liked nothing yet, and they're
  * also blended in behind a signed-in listener's own likes. A click routes
  * through the standard playTrack pipeline, which resolves the track live via
- * `/api/tracks/stream?q=<title>+<artist>` (yt-dlp → Audius → SoundCloud).
+ * `/api/tracks/stream?q=<title>+<artist>` (Audius).
  * Nothing here is fetched at build time.
  */
 type SeedSong = { id: string; title: string; artist: string; album: string };

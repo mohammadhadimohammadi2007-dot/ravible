@@ -1,12 +1,4 @@
-/**
- * Build the resolver URL that redirects playback to the selected provider.
- *
- * Always pass the canonical fields when you have them: `title`, `artist`
- * and `d` (duration in seconds) let the resolver score YouTube results and
- * skip live versions, hour-long loops and unrelated uploads; `t` lets it
- * cache the chosen video per track. `q` alone still works, but the resolver
- * then has to guess.
- */
+/** Build the full-length audio lookup with canonical metadata. */
 export function buildStreamUrl(s: {
   id?: string | null;
   title: string;

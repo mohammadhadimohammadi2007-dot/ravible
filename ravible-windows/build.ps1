@@ -14,22 +14,6 @@ $name = if ($Local) { 'Ravible-Local' } else { 'Ravible' }
 $archive = Join-Path $output "$name-Windows-x64.zip"
 New-Item -ItemType Directory -Force -Path $cache, $output | Out-Null
 
-$mediaTools = @(
-    @{ File = 'yt-dlp.exe'; Url = 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp.exe'; Sha256 = '66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a' },
-    @{ File = 'deno-2.9.4-windows-x64.zip'; Url = 'https://github.com/denoland/deno/releases/download/v2.9.4/deno-x86_64-pc-windows-msvc.zip'; Sha256 = '68ed08b05c56cf887e9aa509947dc3f468f7e12f47a13e5c1abd51d46d1453ef' }
-)
-foreach ($tool in $mediaTools) {
-    $target = Join-Path $cache $tool.File
-    if (!(Test-Path -LiteralPath $target) -or (Get-FileHash -LiteralPath $target).Hash -ne $tool.Sha256) {
-        $downloadUrl = "$($tool.Url)?download=$([guid]::NewGuid().ToString('N'))"
-        curl.exe -fLsS --ssl-revoke-best-effort --connect-timeout 12 --max-time 120 --retry 2 $downloadUrl -o $target
-        if ($LASTEXITCODE -ne 0) { throw "Download failed for $($tool.File)." }
-    }
-    if ((Get-FileHash -LiteralPath $target).Hash -ne $tool.Sha256) {
-        throw "Checksum mismatch for $($tool.File)."
-    }
-}
-
 if (!(Test-Path -LiteralPath $checksums)) {
     curl.exe -fLsS --retry 2 "$release/SHASUMS256.txt" -o $checksums
     if ($LASTEXITCODE -ne 0) { throw 'Electron checksum download failed.' }
@@ -51,9 +35,7 @@ node (Join-Path $PSScriptRoot 'set-icon.cjs') (Join-Path $stage "$name.exe")
 if ($LASTEXITCODE -ne 0) { throw 'Ravible executable icon update failed.' }
 $appFiles = Join-Path $stage 'resources/app'
 New-Item -ItemType Directory -Path $appFiles | Out-Null
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'main.cjs'), (Join-Path $PSScriptRoot 'local-audio.cjs'), (Join-Path $PSScriptRoot 'ravible-icon.png'), (Join-Path $cache 'yt-dlp.exe') -Destination $appFiles
-tar.exe -xf (Join-Path $cache 'deno-2.9.4-windows-x64.zip') -C $appFiles deno.exe
-if ($LASTEXITCODE -ne 0) { throw 'Deno extraction failed.' }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'main.cjs'), (Join-Path $PSScriptRoot 'local-audio.cjs'), (Join-Path $PSScriptRoot 'ravible-icon.png'), (Join-Path $PSScriptRoot 'audius.cjs') -Destination $appFiles
 $manifest = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'package.json') | ConvertFrom-Json -AsHashtable
 $manifest.Remove('devDependencies')
 if ($Local) { $manifest['ravibleLocal'] = $true }

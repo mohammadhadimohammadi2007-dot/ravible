@@ -80,7 +80,7 @@ async function start() {
   }
   const userAgent = `${window.webContents.getUserAgent()} RavibleApp/${app.getVersion()}`;
   window.webContents.setUserAgent(userAgent);
-  const currentAudio = installLocalAudio(browserSession, window, site, userAgent);
+  const currentAudio = installLocalAudio(browserSession, window, site);
   Menu.setApplicationMenu(Menu.buildFromTemplate([{
     label: "Ravible",
     submenu: [{

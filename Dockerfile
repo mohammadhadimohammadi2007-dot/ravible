@@ -59,40 +59,7 @@ RUN echo "[flag] NEXT_PUBLIC_TANDEM_SINGLE_SOURCE=$NEXT_PUBLIC_TANDEM_SINGLE_SOU
 # ---- 2. runtime --------------------------------------------------------------
 FROM node:20-alpine AS runner
 
-# `yt-dlp` + the `bgutil-ytdlp-pot-provider` plugin — installed via pip so
-# yt-dlp auto-discovers the plugin in Python's site-packages. Alpine's apk
-# yt-dlp is weeks behind upstream; pip gives us the latest with a single
-# `docker build`. Rebuild the image whenever YouTube changes its anti-bot
-# again and yt-dlp ships a fix.
-#
-# `--break-system-packages` is required on Alpine 3.20+ (PEP 668). Safe
-# here because this is an isolated container image, not a shared system.
-# `ffmpeg` is used by the radio broadcaster to transmux YouTube HLS live
-# streams into a continuous MP3 the browser <audio> element can eat. One
-# ffmpeg process per station, shared across all listeners.
-#
-# Python packages are PINNED. `pip install yt-dlp` with no version means the
-# image you tested and the image you deploy next week can contain different
-# code from a third-party registry, with no review step in between — that's a
-# supply-chain hole as well as a reproducibility one. Bump these deliberately
-# (yt-dlp does need regular bumps when YouTube changes its anti-bot) and
-# rebuild, rather than letting `docker build` pick a version at random.
-ARG YT_DLP_VERSION=2026.08.19
-ARG BGUTIL_POT_VERSION=2.0.0
-
-# `deno` is required by yt-dlp for YouTube extraction: as of the 2026.08.19
-# release YouTube ships an anti-bot signature (`n`-parameter cipher) that must
-# be run through a real JS runtime, and yt-dlp only enables `deno` by default.
-# Without it every YouTube resolve either fails outright or returns a URL that
-# 403s at fetch time ("resolved but unreachable").
-RUN apk add --no-cache libc6-compat tini python3 py3-pip ca-certificates ffmpeg deno curl \
-  && pip3 install --break-system-packages --no-cache-dir \
-       "yt-dlp==${YT_DLP_VERSION}" \
-       "bgutil-ytdlp-pot-provider==${BGUTIL_POT_VERSION}" \
-  && yt-dlp --version \
-  && deno --version | head -1 \
-  && ffmpeg -version | head -1 \
-  && curl --version | head -1 \
+RUN apk add --no-cache libc6-compat tini ca-certificates curl \
   && addgroup -S tandem -g 1001 \
   && adduser  -S tandem -G tandem -u 1001
 

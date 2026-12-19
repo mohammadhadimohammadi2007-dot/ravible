@@ -3,7 +3,7 @@
 -- Before this table, matches lived only in Redis under `tandem:match:<trackId>`
 -- with a 7-day TTL. That meant every deploy (and every Redis restart) wiped
 -- the whole catalogue and turned the next play of every song into a cold
--- yt-dlp ytsearch10 spawn — the exact cost the match cache was supposed to
+-- repeated provider lookup — the exact cost the match cache was supposed to
 -- eliminate. Postgres backs the same data so warm resolves survive restarts.
 --
 -- Redis stays as the L1 hot cache. On a Redis miss we probe Postgres; on hit

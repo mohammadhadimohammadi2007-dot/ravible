@@ -42,4 +42,5 @@ tandem-tracks
 *.m4a
 *.part
 .next-local
-ravible-windows/
+ravible-windows/node_modules/
+ravible-windows/dist/
